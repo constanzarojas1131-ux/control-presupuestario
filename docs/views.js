@@ -112,22 +112,26 @@ V.historial = () => {
 
 // ───────────────────────── CARGAR ARCHIVOS ─────────────────────────
 const TIPOS_CARGA = [['', 'Detectar automáticamente'], ['oc', 'Órdenes de compra Softland'], ['lc', 'Libro de compras SII'], ['bh', 'Boletas de honorarios'], ['bte', 'Boletas de terceros (BTE)'], ['pagos', 'Excel de pagos (CxP)'], ['productos', 'Maestro de servicios / productos (cuentas)'], ['auxiliares', 'Auxiliares Softland'], ['plan', 'Plan presupuestario (cuentas fijas y variables)'], ['informe', 'Informe consolidado anterior']];
+/** Analiza archivos y los deja en la vista previa de "Cargar archivos" (se usa también desde Boletas de honorarios). */
+async function procesarCarga(files) {
+  const st = (S.f.carga = S.f.carga || { tipo: '', periodo: '', pendientes: [] });
+  if (!files.length) return;
+  for (const file of files) {
+    try {
+      const tipoArch = st.tipo === 'bte' ? 'bh' : st.tipo;
+      const an = await analizarArchivo(file, Object.assign({ periodo: st.periodo || '', tipo: tipoArch || '' }, st.tipo === 'bte' ? { bhTipo: 'BTE' } : {}));
+      if (st.tipo === 'plan') an.soloPlan = true;
+      if (st.tipo && !an.parsed.tipos.includes(tipoArch)) an.parsed.warnings.unshift(`Se esperaba "${TIPOS_CARGA.find((t) => t[0] === st.tipo)[1]}" y no se reconoció ese contenido en el archivo.`);
+      st.pendientes.push(an);
+    } catch (e) { console.error(e); toast('No se pudo leer ' + file.name + ': ' + e.message, 'bad'); }
+  }
+  render();
+}
+
 V.cargar = () => {
   const st = (S.f.carga = S.f.carga || { tipo: '', periodo: '', pendientes: [] });
   const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls,.xlsm,.csv,.pdf', id: 'archivo', class: 'sr', onchange: (e) => procesar([...e.target.files]) });
-  async function procesar(files) {
-    if (!files.length) return;
-    for (const file of files) {
-      try {
-        const tipoArch = st.tipo === 'bte' ? 'bh' : st.tipo;
-        const an = await analizarArchivo(file, Object.assign({ periodo: st.periodo || '', tipo: tipoArch || '' }, st.tipo === 'bte' ? { bhTipo: 'BTE' } : {}));
-        if (st.tipo === 'plan') an.soloPlan = true;
-        if (st.tipo && !an.parsed.tipos.includes(tipoArch)) an.parsed.warnings.unshift(`Se esperaba "${TIPOS_CARGA.find((t) => t[0] === st.tipo)[1]}" y no se reconoció ese contenido en el archivo.`);
-        st.pendientes.push(an);
-      } catch (e) { console.error(e); toast('No se pudo leer ' + file.name + ': ' + e.message, 'bad'); }
-    }
-    render();
-  }
+  const procesar = procesarCarga;
   const drop = h('label', { for: 'archivo', class: 'drop', ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: (e) => e.currentTarget.classList.remove('over'), ondrop: (e) => { e.preventDefault(); procesar([...e.dataTransfer.files]); } },
     h('b', null, 'Arrastre aquí los Excel, CSV o PDF de boletas, o haga clic para elegirlos'), h('span', null, 'OC Softland · libro de compras SII · boletas de honorarios y de terceros (PDF SII) · pagos (CxP) · maestro Softland · informe anterior'), input);
   // carga mensual guiada: los 3 archivos del mes, como en el Excel

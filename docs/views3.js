@@ -179,7 +179,16 @@ function vistaLibro(bh) {
   return h('section', null,
     bh ? titulo('Boletas de honorarios', 'Boletas de honorarios recibidas y de terceros, por mes del informe del SII. Igual que las facturas: Nº de OC (si tiene), cuenta contable, descripción y mes en que entra al flujo (monto líquido, lo pagado); se guarda al salir del campo.')
       : titulo('Libro de compras', 'Como las hojas LC del Excel: una fila por documento del SII. Escriba el Nº de OC, la cuenta contable y el mes en que entra al flujo; se guarda al salir del campo.'),
-    !libros.length ? h('p', { class: 'vacio' }, bh ? 'Aún no hay boletas cargadas. Súbalas en Cargar archivos → paso 4.' : 'Aún no hay libros de compras cargados.') : null,
+    bh && S.puedeEditar ? h('div', { class: 'row subir-bh' }, [['bh', 'Subir boletas de honorarios (informe SII .xls o PDF)'], ['bte', 'Subir boletas de terceros (informe BTE PDF)']].map(([t, txt]) => {
+      const inp = h('input', { type: 'file', accept: '.xls,.xlsx,.csv,.pdf', class: 'sr', onchange: async (e) => {
+        const files = [...e.target.files]; if (!files.length) return;
+        const st = (S.f.carga = S.f.carga || { tipo: '', periodo: '', pendientes: [] }); st.tipo = t; if (!st.periodo) st.periodo = hoyISO().slice(0, 7);
+        toast('Leyendo ' + files.map((x) => x.name).join(', ') + '…');
+        await procesarCarga(files); go('cargar');
+      } });
+      return h('label', { class: 'btn primary' }, inp, txt);
+    })) : null,
+    !libros.length ? h('p', { class: 'vacio' }, bh ? 'Aún no hay boletas cargadas. Súbalas con los botones de arriba o en Cargar archivos (pasos 4 y 4b).' : 'Aún no hay libros de compras cargados.') : null,
     h('div', { class: 'tabs', role: 'tablist' }, libros.map((m) => h('button', { role: 'tab', class: m === st.mes ? 'on' : '', 'aria-selected': m === st.mes ? 'true' : 'false', onclick: () => { st.mes = m; render(); } }, (bh ? 'BH ' : 'LC ') + Core.mesNombre(m) + (libros.some((x) => x.slice(0, 4) !== m.slice(0, 4)) ? ' ' + m.slice(0, 4) : ''), h('span', { class: 'cnt' }, fmt(Object.values(M.facts).filter((f) => delTipo(f) && f.periodo === m).length))))),
     h('div', { class: 'kpis small' }, kpi('Documentos', fmt(fs.length)), kpi(bh ? 'Bruto del mes' : 'Neto del libro', fmt(fs.reduce((t, f) => t + (bh ? f.total : f.netoDoc), 0))), bh ? kpi('Retenido', fmt(fs.reduce((t, f) => t + (f.retencion || 0), 0))) : null, kpi('Con OC', fmt(n((f) => f.assocs.length))), bh ? kpi('Líquido (va al flujo)', fmt(fs.reduce((t, f) => t + (f.liquido || 0), 0))) : kpi('Sin OC (deberían tener)', fmt(n((f) => f.enFlujo && !f.assocs.length && !f.sinOC && !(f.ocExternas || []).length && !f.anulada && f.sg > 0)), '', 'acc'), kpi('Fuera del flujo', fmt(n((f) => !f.enFlujo)))),
     tabla([
