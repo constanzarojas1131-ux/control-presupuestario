@@ -289,6 +289,8 @@
       if (tieneRut && tieneFolio && tieneMonto && !n.includes('MONTO TOTAL')) { h = i; break; }
     }
     if (h < 0) return null;
+    // BTE emitidas: sobre el encabezado vienen los grupos Emisión (la empresa) y Receptor (el prestador)
+    if (h > 0) { const g = (rows[h - 1] || []).map(normName); if (g.some((x) => x === 'EMISION') && g.some((x) => x === 'RECEPTOR')) tipoDoc = 'BTE'; }
     const hdr = (rows[h] || []).map(normName);
     const find = (re) => hdr.findIndex((x) => re.test(x));
     const findLast = (re) => { for (let k = hdr.length - 1; k >= 0; k--) if (re.test(hdr[k])) return k; return -1; };
@@ -460,7 +462,12 @@
       }
       if (opts.tipo !== 'lc' && opts.tipo !== 'pagos') {
         const p = parseBH(rows, warnings, t, opts.anio || anio, opts.bhTipo);
-        if (p) { p.forEach((b) => { if (!b.mesSugerido && !b.split.length) b.mesSugerido = opts.periodo || monthOf(b.fDoc); }); res.bh = (res.bh || []).concat(p); res.hojas.push({ hoja: t, tipo: opts.bhTipo === 'BTE' ? 'Boletas de prestación de servicios de terceros' : 'Boletas de honorarios', filas: p.length }); return; }
+        if (p) {
+          // mes del informe escrito en la hoja ("Informe correspondiente a Octubre del año 2026" o "al mes 10 del año 2026") manda sobre el mes elegido en pantalla
+          const cab = normName(rows.slice(0, 15).map((r) => (r || []).join(' ')).join(' '));
+          const m1 = /CORR?E?S?PONDIENTE AL MES (\d{1,2}) DEL ANO (\d{4})/.exec(cab), m2 = /CORR?E?S?PONDIENTE A (ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE) DEL ANO (\d{4})/.exec(cab);
+          const perHoja = m1 ? m1[2] + '-' + pad(Number(m1[1])) : m2 ? m2[2] + '-' + pad(mesFromName(m2[1])) : '';
+          p.forEach((b) => { if (!b.mesSugerido && !b.split.length) b.mesSugerido = perHoja || opts.periodo || monthOf(b.fDoc); }); res.bh = (res.bh || []).concat(p); res.hojas.push({ hoja: t, tipo: p.some((b) => b.tipo === 'BTE') ? 'Boletas de prestación de servicios de terceros' : 'Boletas de honorarios', filas: p.length }); return; }
       }
       if (/^LC\b/i.test(t) || /^LV COMPRAS/i.test(t) || findHeader(rows, ['RUT Proveedor', 'Folio', 'Monto Total']) >= 0) {
         let per = opts.periodo || '';
@@ -512,6 +519,7 @@
       text = text.replace(/&nbsp;/g, ' ').replace(/&deg;/g, '°').replace(/&([aeiouAEIOU])acute;/g, '$1\u0301').replace(/&([nN])tilde;/g, '$1\u0303').replace(/&amp;/g, '&').normalize('NFC');
       // algunos informes (p. ej. BTE emitidas) traen texto antes de la tabla: se lee desde la primera tabla
       const iTab = text.search(/<table[\s>]/i);
+      if (/<x:WorksheetSource\s+HRef=/i.test(text) && !/<td/i.test(text.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, ''))) throw new Error('Este archivo es una "página web" de Excel y no trae los datos (quedan en una carpeta aparte). Ábralo en Excel y use Guardar como → "Libro de Excel (*.xlsx)", y suba ese archivo.');
       wb = XLSX.read(text.trim().startsWith('<') || iTab < 0 ? text : '<html><body>' + text.slice(iTab) + '</body></html>', { type: 'string', raw: true });
       const plano = normName(text.replace(/<[^>]*>/g, ' ').slice(0, 3000));
       const mm = /INFORME CORR?E?S?PONDIENTE AL MES (\d{1,2}) DEL ANO (\d{4})/.exec(plano);
