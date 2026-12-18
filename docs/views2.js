@@ -422,9 +422,9 @@ function drill(g, mes) {
   const mans = (M.manuales || []).filter((x) => x.mes === mes && match(x.cuenta, x.item, x.tipo));
   modal(`${g.label} · ${Core.mesLabel(mes)}`, h('div', null,
     h('h3', null, `Documentos imputados al mes (${docs.length})`),
-    docs.length ? h('div', { class: 'scroll' }, h('table', { class: 'data mini' }, h('thead', null, h('tr', null, ['Documento', 'Proveedor', 'Libro', 'Monto', 'Origen', 'OC', 'Pago'].map((t) => h('th', null, t)))),
-      h('tbody', null, docs.map((x) => h('tr', { class: 'click', onclick: () => factDialog(x.f) }, h('td', null, docTxt(x.f)), h('td', null, x.f.razon), h('td', null, Core.mesLabel(x.f.periodo)), h('td', { class: 'num' }, fmt(x.monto)), h('td', null, x.p.origen), h('td', null, x.p.oc || ''), h('td', null, badge(x.f.estadoPago))))),
-      h('tfoot', null, h('tr', null, h('td', { colspan: 3 }, 'Total'), h('td', { class: 'num' }, fmt(docs.reduce((t, x) => t + x.monto, 0))), h('td', { colspan: 3 }))))) : h('p', { class: 'mute' }, '—'),
+    docs.length ? h('div', { class: 'scroll' }, h('table', { class: 'data mini' }, h('thead', null, h('tr', null, ['Documento', 'Proveedor', 'Libro SII', 'Mes del flujo', 'Monto', 'Origen', 'OC', 'Pago'].map((t) => h('th', null, t)))),
+      h('tbody', null, docs.map((x) => h('tr', { class: 'click', onclick: () => factDialog(x.f) }, h('td', null, docTxt(x.f)), h('td', null, x.f.razon), h('td', null, Core.mesLabel(x.f.periodo)), h('td', null, Core.mesLabel(mes) + (x.f.periodo !== mes ? ' (elegido)' : '')), h('td', { class: 'num' }, fmt(x.monto)), h('td', null, x.p.origen), h('td', null, x.p.oc || ''), h('td', null, badge(x.f.estadoPago))))),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 4 }, 'Total'), h('td', { class: 'num' }, fmt(docs.reduce((t, x) => t + x.monto, 0))), h('td', { colspan: 3 }))))) : h('p', { class: 'mute' }, '—'),
     mans.length ? [h('h3', null, 'Gastos manuales'), h('ul', null, mans.map((x) => h('li', null, `${x.desc || x.item} · ${fmt(x.neto)}`)))] : null), [], { wide: true, cancel: 'Cerrar' });
 }
 function detalleControl(rows) {

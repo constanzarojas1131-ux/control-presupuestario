@@ -510,11 +510,17 @@
       // Informes del SII que se descargan como .xls pero son una tabla HTML (p. ej. informe mensual de boletas de honorarios).
       let text = new TextDecoder(guessEncoding(data)).decode(data);
       text = text.replace(/&nbsp;/g, ' ').replace(/&deg;/g, '°').replace(/&([aeiouAEIOU])acute;/g, '$1\u0301').replace(/&([nN])tilde;/g, '$1\u0303').replace(/&amp;/g, '&').normalize('NFC');
-      wb = XLSX.read(text, { type: 'string', raw: true });
+      // algunos informes (p. ej. BTE emitidas) traen texto antes de la tabla: se lee desde la primera tabla
+      const iTab = text.search(/<table[\s>]/i);
+      wb = XLSX.read(text.trim().startsWith('<') || iTab < 0 ? text : '<html><body>' + text.slice(iTab) + '</body></html>', { type: 'string', raw: true });
       const plano = normName(text.replace(/<[^>]*>/g, ' ').slice(0, 3000));
       const mm = /INFORME CORR?E?S?PONDIENTE AL MES (\d{1,2}) DEL ANO (\d{4})/.exec(plano);
       opts = Object.assign({}, opts || {});
+      const mn = /INFORME CORR?E?S?PONDIENTE A (ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|SETIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE) DEL ANO (\d{4})/.exec(plano);
       if (mm) opts.periodo = mm[2] + '-' + pad(Number(mm[1]));
+      else if (mn) opts.periodo = mn[2] + '-' + pad(mesFromName(mn[1] === 'SETIEMBRE' ? 'SEPTIEMBRE' : mn[1]));
+      // BTE emitidas: la tabla trae Emisión (la empresa) y Receptor (el prestador)
+      if (/\bEMISION\b/.test(plano) && /\bRECEPTOR\b/.test(plano)) opts.bhTipo = 'BTE';
       if (/TERCERO/.test(plano) || /TER\b|TERCERO/i.test(fileName.replace(/\.xls$/i, ''))) opts.bhTipo = 'BTE';
     } else wb = XLSX.read(data, { type: 'array', cellDates: true });
     return parseWorkbook(XLSX, wb, fileName, opts);
@@ -581,7 +587,7 @@
     }
     return res;
   }
-  function esHTML(buf) { const a = new Uint8Array(buf.slice(0, 200)); const t = String.fromCharCode.apply(null, a).trim().toLowerCase(); return t.startsWith('<') && /<(table|html|tr|meta|!doctype)/.test(t); }
+  function esHTML(buf) { const a = new Uint8Array(buf.slice(0, 4096)); const t = String.fromCharCode.apply(null, a).trim().toLowerCase(); if (/^(pk|\xd0\xcf)/.test(t.slice(0, 2))) return false; return (t.startsWith('<') && /<(table|html|tr|meta|!doctype)/.test(t)) || /<table[\s>]/.test(t); }
   function guessEncoding(buf) {
     try { new TextDecoder('utf-8', { fatal: true }).decode(buf); return 'utf-8'; } catch (e) { return 'windows-1252'; }
   }

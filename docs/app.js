@@ -268,26 +268,36 @@ async function pdfLineasOCR(doc) {
   if (!window.Tesseract) throw new Error('El lector de imágenes no se cargó. Recargue la página.');
   const w = await window.Tesseract.createWorker('spa', 1, { workerPath: new URL('lib/tesseract/worker.min.js', location.href).href, corePath: new URL('lib/tesseract/', location.href).href, langPath: new URL('lib/tesseract/', location.href).href, gzip: true });
   try {
-    await w.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '6' });
-    const out = ['[OCR]'];
-    for (let n = 1; n <= doc.numPages; n++) {
-      const pg = await doc.getPage(n);
-      const vp = pg.getViewport({ scale: 300 / 72 });
-      const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
-      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
-      await pg.render({ canvasContext: cx, viewport: vp }).promise;
-      cx.putImageData(limpiarParaOCR(cx.getImageData(0, 0, cv.width, cv.height), 1), 0, 0);
-      const r = await w.recognize(cv);
-      r.data.text.split('\n').map((l) => l.replace(/[|\[\]{}()—–_€£$¢]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).forEach((l) => out.push(l));
+    // varios intentos: si un intento no deja ninguna boleta legible, se prueba con otra resolución o modo de lectura
+    const INTENTOS = [{ dpi: 300, psm: '6', limpiar: true }, { dpi: 400, psm: '6', limpiar: true }, { dpi: 300, psm: '4', limpiar: true }, { dpi: 300, psm: '6', limpiar: false }];
+    const fila = /\d{2}-\d{2}-\d{4}.*\d{1,2}\.?\d{3}\.?\d{3}-[\dkK].*\d{1,3}(\.\d{3})*\s+\d{1,3}(\.\d{3})*\s+\d{1,3}(\.\d{3})*\s*$/;
+    let mejor = null;
+    for (const it of INTENTOS) {
+      await w.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: it.psm });
+      const out = ['[OCR]'];
+      for (let n = 1; n <= doc.numPages; n++) {
+        const pg = await doc.getPage(n);
+        const vp = pg.getViewport({ scale: it.dpi / 72 });
+        const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+        const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        await pg.render({ canvasContext: cx, viewport: vp }).promise;
+        if (it.limpiar) cx.putImageData(limpiarParaOCR(cx.getImageData(0, 0, cv.width, cv.height), it.dpi / 300), 0, 0);
+        const r = await w.recognize(cv);
+        r.data.text.split('\n').map((l) => l.replace(/[|\[\]{}()—–_€£$¢]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).forEach((l) => out.push(l));
+      }
+      const nFilas = out.filter((l) => fila.test(l) && !/TOTAL/i.test(l)).length;
+      if (!mejor || nFilas > mejor.n) mejor = { n: nFilas, out };
+      if (nFilas > 0) break;
     }
-    return out;
+    return mejor.out;
   } finally { await w.terminate(); }
 }
 /** Analiza un archivo sin guardarlo: devuelve lo detectado + comparación con lo ya cargado. */
 async function analizarArchivo(file, opts) {
   const buf = await file.arrayBuffer();
   const hash = await sha256(buf);
-  const parsed = /\.pdf$/i.test(file.name) ? Core.readBHPdf(await pdfLineas(buf), file.name, opts || {}) : Core.readFile(XLSX, buf, file.name, opts || {});
+  const esPdf = /\.pdf$/i.test(file.name) || String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 5))) === '%PDF-';
+  const parsed = esPdf ? Core.readBHPdf(await pdfLineas(buf), file.name, opts || {}) : Core.readFile(XLSX, buf, file.name, opts || {});
   const previa = S.imports.find((i) => i.hash === hash && i.estado === 'activa');
   const M = S.M;
   const comp = { ocNuevas: 0, ocCambian: 0, ocIguales: 0, factNuevas: 0, factIguales: 0, factCambian: 0, factOtroLibro: [], pagos: 0 };
