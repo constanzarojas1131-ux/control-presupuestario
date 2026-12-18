@@ -1,46 +1,57 @@
--- Control presupuestario Provagro Pack: estructura en Supabase.
--- Ejecutar una vez en Supabase → SQL Editor → New query → Run.
+-- =====================================================================
+-- Control presupuestario Provagro Pack · tablas en Supabase
+-- Usa el MISMO proyecto de Supabase que Cuentas por pagar: mismos usuarios
+-- y misma tabla "miembros" (roles admin / editor / lector).
+-- Pegar completo en Supabase → SQL Editor → New query → Run.
+-- No toca las tablas de Cuentas por pagar y se puede ejecutar más de una vez.
+-- =====================================================================
 
-create table if not exists public.docs (
-  path text primary key,
-  col text not null,
-  data jsonb not null,
-  updated_at timestamptz not null default now(),
-  updated_by uuid default auth.uid()
+-- Datos de la página: cargas, ediciones, configuración y registro de cambios.
+create table if not exists public.cp_docs (
+  path        text primary key,
+  col         text not null,
+  data        jsonb not null,
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid default auth.uid()
 );
-create index if not exists docs_col on public.docs (col);
-create index if not exists docs_col_k on public.docs (col, (data->>'k'));
-create index if not exists docs_imp on public.docs ((data->>'imp')) where col = 'chunks';
+create index if not exists cp_docs_col on public.cp_docs (col);
+create index if not exists cp_docs_col_k on public.cp_docs (col, (data->>'k'));
+create index if not exists cp_docs_imp on public.cp_docs ((data->>'imp')) where col = 'chunks';
 
-create table if not exists public.blobs (
-  id text primary key,
-  content text not null,
-  created_at timestamptz not null default now(),
-  created_by uuid default auth.uid()
+-- Copias de los archivos originales subidos (no se modifican).
+create table if not exists public.cp_blobs (
+  id          text primary key,
+  content     text not null,
+  created_at  timestamptz not null default now(),
+  created_by  uuid default auth.uid()
 );
 
-create table if not exists public.perfiles (
-  id uuid primary key references auth.users (id) on delete cascade,
-  email text,
-  nombre text
+-- Nombre visible de quien hizo cada cambio.
+create table if not exists public.cp_perfiles (
+  id      uuid primary key references auth.users (id) on delete cascade,
+  email   text,
+  nombre  text
 );
 
-alter table public.docs enable row level security;
-alter table public.blobs enable row level security;
-alter table public.perfiles enable row level security;
+alter table public.cp_docs     enable row level security;
+alter table public.cp_blobs    enable row level security;
+alter table public.cp_perfiles enable row level security;
 
--- Solo usuarios con sesión iniciada (las cuentas las crea usted en Authentication → Users).
-drop policy if exists docs_leer on public.docs;
-drop policy if exists docs_escribir on public.docs;
-create policy docs_leer on public.docs for select to authenticated using (true);
-create policy docs_escribir on public.docs for all to authenticated using (true) with check (true);
+-- Acceso: solo correos de la tabla miembros. Lector solo ve; admin y editor también modifican.
+-- (public.rol_actual() ya existe: la creó el esquema de Cuentas por pagar.)
+drop policy if exists leer on public.cp_docs;
+drop policy if exists escribir on public.cp_docs;
+create policy leer on public.cp_docs for select to authenticated using (public.rol_actual() is not null);
+create policy escribir on public.cp_docs for all to authenticated
+  using (public.rol_actual() in ('admin','editor')) with check (public.rol_actual() in ('admin','editor'));
 
-drop policy if exists blobs_leer on public.blobs;
-drop policy if exists blobs_escribir on public.blobs;
-create policy blobs_leer on public.blobs for select to authenticated using (true);
-create policy blobs_escribir on public.blobs for insert to authenticated with check (true);
+drop policy if exists leer on public.cp_blobs;
+drop policy if exists escribir on public.cp_blobs;
+create policy leer on public.cp_blobs for select to authenticated using (public.rol_actual() is not null);
+create policy escribir on public.cp_blobs for insert to authenticated with check (public.rol_actual() in ('admin','editor'));
 
-drop policy if exists perfiles_leer on public.perfiles;
-drop policy if exists perfiles_propio on public.perfiles;
-create policy perfiles_leer on public.perfiles for select to authenticated using (true);
-create policy perfiles_propio on public.perfiles for all to authenticated using (id = auth.uid()) with check (id = auth.uid());
+drop policy if exists leer on public.cp_perfiles;
+drop policy if exists propio on public.cp_perfiles;
+create policy leer on public.cp_perfiles for select to authenticated using (public.rol_actual() is not null);
+create policy propio on public.cp_perfiles for all to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
