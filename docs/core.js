@@ -572,6 +572,7 @@
     }
     if (ignoradas) warnings.push(`${ignoradas} renglones con RUT y fecha no se pudieron leer como boleta (revise que el PDF sea el informe del SII).`);
     if (!p || !p.length) warnings.unshift('No se reconocieron boletas en el PDF. Debe ser el informe del SII de boletas de honorarios recibidas o de boletas de terceros.');
+    if (ocr && (!p || !p.length)) warnings.push(`Lectura por imagen: ${lines.length} renglones. Renglones con RUT: ${lines.filter((l) => reRut.test(l)).slice(0, 4).join(' ¦ ') || 'ninguno'}`);
     else {
       res.bh = p; res.tipos.push('bh');
       res.hojas.push({ hoja: fileName, tipo: terceros ? 'Boletas de prestación de servicios de terceros (PDF SII)' : 'Boletas de honorarios recibidas (PDF SII)', filas: p.length });
