@@ -878,6 +878,13 @@
         const cand = ncs.filter((n) => n.rut === f.rut && !usadas.has(n.key) && Math.abs(Math.abs(n.total) - f.total) <= 1 && (n.fDoc || '') >= (f.fDoc || '')).sort((a, b) => (a.fDoc < b.fDoc ? -1 : 1));
         if (cand.length) { usadas.add(cand[0].key); f.ncAnula = cand[0].key; cand[0].anulaA = f.key; }
       });
+      // lo anulado no va al flujo: la factura anulada y la NC que la anula (salvo que se incluya a mano)
+      Object.values(M.facts).forEach((f) => {
+        const ed = edits.fact[f.key] || {};
+        if (ed.incluir || ed.excluir) return;
+        if (f.anulada) { f.exclMotivo = 'Anulada con nota de crédito'; f.enFlujo = false; }
+        else if (f.anulaA) { f.exclMotivo = 'Nota de crédito que anula la factura ' + (M.facts[f.anulaA] ? M.facts[f.anulaA].folio : ''); f.enFlujo = false; }
+      });
     }
     // fecha de pago desde la conciliación bancaria (texto "F<folio>")
     M.banco.forEach((b) => {
