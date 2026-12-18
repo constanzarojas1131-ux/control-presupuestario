@@ -14,8 +14,8 @@
   const colDe = (path) => path.slice(0, path.lastIndexOf('/'));
   const err = (e) => { const x = new Error(e.message || String(e)); x.code = e.code || 'unavailable'; return x; };
   let sesion = null;
-  // Tablas propias de esta página (la base de Supabase se comparte con Cuentas por pagar).
-  const T = { docs: 'cp_docs', blobs: 'cp_blobs', perfiles: 'cp_perfiles' };
+  // Tablas propias de esta página (el proyecto de Supabase es el mismo de Cuentas por pagar, pero datos y usuarios van aparte).
+  const T = { docs: 'cp_docs', blobs: 'cp_blobs', perfiles: 'cp_perfiles', miembros: 'cp_miembros' };
   let nombres = {};
 
   // ── inicio de sesión ──
@@ -53,10 +53,10 @@
     sesion = data.session;
     if (recuperar) await new Promise((r) => setTimeout(r, 300)).then(async () => { const s = await sb.auth.getSession(); sesion = s.data.session; });
     if (!sesion || recuperar) await pantallaLogin(recuperar && sesion ? 'nueva' : 'login');
-    // Solo entran los correos registrados en la tabla miembros (los mismos usuarios de Cuentas por pagar).
-    const { data: mi, error: eMi } = await sb.from('miembros').select('email,nombre,rol').ilike('email', sesion.user.email).maybeSingle();
+    // Solo entran los correos registrados en la tabla miembros (lista propia de esta página).
+    const { data: mi, error: eMi } = await sb.from(T.miembros).select('email,nombre,rol').ilike('email', sesion.user.email).maybeSingle();
     if (eMi || !mi) {
-      const msg = eMi ? 'No se pudo verificar el acceso: ' + eMi.message : 'Su correo (' + sesion.user.email + ') no está autorizado. Pida que lo agreguen a la tabla miembros.';
+      const msg = eMi ? 'No se pudo verificar el acceso: ' + eMi.message : 'Su correo (' + sesion.user.email + ') no está autorizado. Pida que lo agreguen a los usuarios de esta página (tabla cp_miembros).';
       await sb.auth.signOut();
       await new Promise(() => { const pon = () => { document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;color:#eee;background:#1a0f1f;min-height:100vh"><h1>Sin acceso</h1><p></p><button onclick="location.reload()">Volver</button></div>'; document.querySelector('p').textContent = msg; }; if (document.body) pon(); else document.addEventListener('DOMContentLoaded', pon); });
     }

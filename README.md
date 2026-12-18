@@ -11,10 +11,10 @@ Los datos se guardan en Supabase y se comparten entre los usuarios con correo y 
 
 ## Puesta en marcha
 
-Usa el mismo proyecto de Supabase que **Cuentas por pagar**: mismos usuarios y misma tabla `miembros` (roles admin, editor y lector).
+Es una página aparte, con sus propios datos y su propia lista de usuarios (`cp_miembros`). Se instala dentro del proyecto de Supabase que ya existe para Cuentas por pagar, porque el plan gratis permite solo 2 proyectos; no comparte tablas ni accesos con esa página.
 
-1. En Supabase → **SQL Editor**, pegar y ejecutar `supabase.sql`. Crea solo tablas nuevas (`cp_docs`, `cp_blobs`, `cp_perfiles`) y no toca las de Cuentas por pagar.
+1. En Supabase → **SQL Editor**, pegar y ejecutar `supabase.sql`. Crea solo tablas nuevas (`cp_...`) y no toca las de Cuentas por pagar. Luego ejecutar la línea final (`insert into public.cp_miembros …`) con el correo de cada persona autorizada.
 2. Publicar: en GitHub → Settings → Pages, rama `main`, carpeta `/docs`. También funciona en Vercel importando el repositorio (`vercel.json` ya indica la carpeta).
 3. En Supabase → Authentication → URL Configuration, agregar la dirección de la página en *Redirect URLs* (para "olvidé mi contraseña").
 
-Para dar acceso a otra persona: crearla en Authentication → Users y agregar su correo a la tabla `miembros`.
+Para dar acceso a otra persona: crearla en Authentication → Users (si no existe) y agregar su correo a la tabla `cp_miembros`.
