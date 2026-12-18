@@ -111,7 +111,7 @@ V.historial = () => {
 };
 
 // ───────────────────────── CARGAR ARCHIVOS ─────────────────────────
-const TIPOS_CARGA = [['', 'Detectar automáticamente'], ['oc', 'Órdenes de compra Softland'], ['lc', 'Libro de compras SII'], ['bh', 'Boletas de honorarios'], ['pagos', 'Excel de pagos (CxP)'], ['productos', 'Maestro de servicios / productos (cuentas)'], ['auxiliares', 'Auxiliares Softland'], ['plan', 'Plan presupuestario (cuentas fijas y variables)'], ['informe', 'Informe consolidado anterior']];
+const TIPOS_CARGA = [['', 'Detectar automáticamente'], ['oc', 'Órdenes de compra Softland'], ['lc', 'Libro de compras SII'], ['bh', 'Boletas de honorarios'], ['bte', 'Boletas de terceros (BTE)'], ['pagos', 'Excel de pagos (CxP)'], ['productos', 'Maestro de servicios / productos (cuentas)'], ['auxiliares', 'Auxiliares Softland'], ['plan', 'Plan presupuestario (cuentas fijas y variables)'], ['informe', 'Informe consolidado anterior']];
 V.cargar = () => {
   const st = (S.f.carga = S.f.carga || { tipo: '', periodo: '', pendientes: [] });
   const input = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls,.xlsm,.csv,.pdf', id: 'archivo', class: 'sr', onchange: (e) => procesar([...e.target.files]) });
@@ -119,9 +119,10 @@ V.cargar = () => {
     if (!files.length) return;
     for (const file of files) {
       try {
-        const an = await analizarArchivo(file, { periodo: st.periodo || '', tipo: st.tipo || '' });
+        const tipoArch = st.tipo === 'bte' ? 'bh' : st.tipo;
+        const an = await analizarArchivo(file, Object.assign({ periodo: st.periodo || '', tipo: tipoArch || '' }, st.tipo === 'bte' ? { bhTipo: 'BTE' } : {}));
         if (st.tipo === 'plan') an.soloPlan = true;
-        if (st.tipo && !an.parsed.tipos.includes(st.tipo)) an.parsed.warnings.unshift(`Se esperaba "${TIPOS_CARGA.find((t) => t[0] === st.tipo)[1]}" y no se reconoció ese contenido en el archivo.`);
+        if (st.tipo && !an.parsed.tipos.includes(tipoArch)) an.parsed.warnings.unshift(`Se esperaba "${TIPOS_CARGA.find((t) => t[0] === st.tipo)[1]}" y no se reconoció ese contenido en el archivo.`);
         st.pendientes.push(an);
       } catch (e) { console.error(e); toast('No se pudo leer ' + file.name + ': ' + e.message, 'bad'); }
     }
@@ -149,7 +150,8 @@ V.cargar = () => {
       paso(1, 'oc', 'Informe mensual de órdenes de compra (Softland)', 'Excel "OC mensual" exportado de Softland, con encabezado y líneas de cada OC.', mesesOC.length ? 'Cargado: ' + mesesOC.map(Core.mesLabel).join(', ') : 'Aún no hay OC cargadas'),
       paso(2, 'lc', 'Libro de compras del SII', 'CSV o Excel del Registro de Compras (RCV) del mes.', mesesLC.length ? 'Cargado: ' + mesesLC.map(Core.mesLabel).join(', ') : 'Aún no hay libros cargados'),
       paso(3, 'pagos', 'Hoja de pagos (CxP)', 'Excel de cuentas por pagar con el estado de pago de cada documento.', ultPagos ? `Último: ${ultPagos.archivo} (${fdate(String(ultPagos.fecha).slice(0, 10))})` : 'Aún no hay pagos cargados'),
-      paso(4, 'bh', 'Boletas de honorarios y de terceros (informe mensual del SII)', 'Suba el informe mensual del SII tal como se descarga (archivo .xls "informeMensualREC" de boletas recibidas, o el de boletas de terceros), o su PDF. Se reconoce el tipo solo y van al flujo en el ítem "Boletas de honorarios" o "Boletas de terceros", con su monto bruto en el mes del informe.', nBH ? `Cargadas: ${nBH} boletas de honorarios · ${nBT} de terceros` : 'Aún no hay boletas cargadas'),
+      paso(4, 'bh', 'Boletas de honorarios recibidas (informe mensual del SII)', 'Suba el informe mensual del SII tal como se descarga (archivo .xls "informeMensualREC") o su PDF. Van al flujo en el ítem "Boletas de honorarios", por el monto líquido (pagado), en el mes del informe.', nBH ? `Cargadas: ${nBH} boletas de honorarios` : 'Aún no hay boletas cargadas'),
+      paso('4b', 'bte', 'Boletas de terceros emitidas (informe BTE del SII)', 'PDF del "Informe BTE\'s emitidas" del SII (también sirve impreso desde el navegador) o su planilla electrónica. Van al flujo en el ítem "Boletas de terceros", por el monto líquido (pagado). Revise los montos en la vista previa: un PDF impreso se lee como imagen.', nBT ? `Cargadas: ${nBT} boletas de terceros` : 'Aún no hay boletas de terceros cargadas'),
       paso(5, 'productos', 'Maestro de servicios y productos', 'Excel con código de producto o servicio y su cuenta contable (por ejemplo, la hoja "Cuentas Productos"). Cada línea de OC toma la cuenta de su código, como en el Excel. Súbalo cuando agregue servicios nuevos.', ultMaestro ? `Último: ${ultMaestro.archivo} (${fdate(String(ultMaestro.fecha).slice(0, 10))}) · ${nProdCta} de ${nProd} códigos con cuenta` : 'Aún no hay maestro cargado')),
     h('p', { class: 'sub' }, 'Después de cargar: en "Libro de compras" asigne el Nº de OC, la cuenta contable y el mes del flujo de cada factura; el "Flujo presupuestario" se actualiza solo.'));
   void mesesDe;

@@ -177,11 +177,11 @@ function vistaLibro(bh) {
     return selMes(f.mesImput, (v) => guardarCampoFact(f, (ed) => { if (v === f.periodo) delete ed.mes; else ed.mes = v; }, 'Cambia mes del flujo', f.mesImput, v), { 'aria-label': 'Mes del flujo', class: f.mesImput !== f.periodo ? 'cambiado' : '' });
   };
   return h('section', null,
-    bh ? titulo('Boletas de honorarios', 'Boletas de honorarios recibidas y de terceros, por mes del informe del SII. Igual que las facturas: Nº de OC (si tiene), cuenta contable, descripción y mes en que entra al flujo (monto bruto); se guarda al salir del campo.')
+    bh ? titulo('Boletas de honorarios', 'Boletas de honorarios recibidas y de terceros, por mes del informe del SII. Igual que las facturas: Nº de OC (si tiene), cuenta contable, descripción y mes en que entra al flujo (monto líquido, lo pagado); se guarda al salir del campo.')
       : titulo('Libro de compras', 'Como las hojas LC del Excel: una fila por documento del SII. Escriba el Nº de OC, la cuenta contable y el mes en que entra al flujo; se guarda al salir del campo.'),
     !libros.length ? h('p', { class: 'vacio' }, bh ? 'Aún no hay boletas cargadas. Súbalas en Cargar archivos → paso 4.' : 'Aún no hay libros de compras cargados.') : null,
     h('div', { class: 'tabs', role: 'tablist' }, libros.map((m) => h('button', { role: 'tab', class: m === st.mes ? 'on' : '', 'aria-selected': m === st.mes ? 'true' : 'false', onclick: () => { st.mes = m; render(); } }, (bh ? 'BH ' : 'LC ') + Core.mesNombre(m) + (libros.some((x) => x.slice(0, 4) !== m.slice(0, 4)) ? ' ' + m.slice(0, 4) : ''), h('span', { class: 'cnt' }, fmt(Object.values(M.facts).filter((f) => delTipo(f) && f.periodo === m).length))))),
-    h('div', { class: 'kpis small' }, kpi('Documentos', fmt(fs.length)), kpi(bh ? 'Bruto del mes' : 'Neto del libro', fmt(fs.reduce((t, f) => t + f.netoDoc, 0))), bh ? kpi('Retenido', fmt(fs.reduce((t, f) => t + (f.retencion || 0), 0))) : null, kpi('Con OC', fmt(n((f) => f.assocs.length))), bh ? kpi('Líquido pagado', fmt(fs.reduce((t, f) => t + (f.liquido || 0), 0))) : kpi('Sin OC (deberían tener)', fmt(n((f) => f.enFlujo && !f.assocs.length && !f.sinOC && !(f.ocExternas || []).length && !f.anulada && f.sg > 0)), '', 'acc'), kpi('Fuera del flujo', fmt(n((f) => !f.enFlujo)))),
+    h('div', { class: 'kpis small' }, kpi('Documentos', fmt(fs.length)), kpi(bh ? 'Bruto del mes' : 'Neto del libro', fmt(fs.reduce((t, f) => t + (bh ? f.total : f.netoDoc), 0))), bh ? kpi('Retenido', fmt(fs.reduce((t, f) => t + (f.retencion || 0), 0))) : null, kpi('Con OC', fmt(n((f) => f.assocs.length))), bh ? kpi('Líquido (va al flujo)', fmt(fs.reduce((t, f) => t + (f.liquido || 0), 0))) : kpi('Sin OC (deberían tener)', fmt(n((f) => f.enFlujo && !f.assocs.length && !f.sinOC && !(f.ocExternas || []).length && !f.anulada && f.sg > 0)), '', 'acc'), kpi('Fuera del flujo', fmt(n((f) => !f.enFlujo)))),
     tabla([
       { t: 'Nro', v: (r) => r.f.nro || '', num: true },
       { t: 'Tipo', v: (r) => docTxt(r.f).split(' ')[0] },
@@ -189,7 +189,7 @@ function vistaLibro(bh) {
       { t: 'Razón social', v: (r) => r.f.razon, r: (r) => h('span', null, r.f.razon, r.f.clase === 'Contratista' ? [' ', badge('Contratista', 'warn')] : '', anulTxt(r.f)) },
       { t: 'Folio', v: (r) => String(r.f.folio), r: (r) => h('button', { class: 'link', onclick: () => factDialog(r.f) }, String(r.f.folio)) },
       { t: 'Fecha', v: (r) => r.f.fDoc, r: (r) => h('span', { class: 'nw' }, fdate(r.f.fDoc)) },
-      { t: bh ? 'Bruto' : 'Neto', v: (r) => r.f.netoDoc, num: true, sum: true },
+      { t: bh ? 'Bruto' : 'Neto', v: (r) => (bh ? r.f.total : r.f.netoDoc), num: true, sum: true },
       ...(bh ? [{ t: 'Retenido', v: (r) => r.f.retencion || 0, num: true, sum: true }, { t: 'Líquido', v: (r) => r.f.liquido || 0, num: true, sum: true }] : [{ t: 'Total', v: (r) => r.f.totalDoc, num: true, sum: true }]),
       { t: 'Nº OC', v: (r) => r.f.assocs.map((a) => a.oc).join(' / '), r: ocInput },
       { t: 'Estado pago', v: (r) => r.f.estadoPago, r: (r) => badge(r.f.estadoPago) },

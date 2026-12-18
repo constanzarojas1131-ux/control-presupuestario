@@ -230,7 +230,58 @@ async function pdfLineas(buf) {
     its.forEach((it) => { const g = grupos[grupos.length - 1]; if (g && Math.abs(g.y - it.y) <= 3) g.its.push(it); else grupos.push({ y: it.y, its: [it] }); });
     grupos.forEach((g) => out.push(g.its.sort((a, b) => a.x - b.x).map((i) => i.t).join(' ')));
   }
+  // PDF "impreso" desde el navegador: las letras vienen dibujadas y no hay texto. Se lee como imagen.
+  if (out.join('').replace(/\s/g, '').length < 40) return pdfLineasOCR(doc);
   return out;
+}
+/** Limpia la imagen para leerla: deja solo trazos del tamaño de una letra (quita bordes de tabla e íconos). */
+function limpiarParaOCR(img, k) {
+  const { width: W, height: H, data } = img, N = W * H;
+  const gris = new Uint8Array(N);
+  for (let i = 0; i < N; i++) gris[i] = (data[4 * i] * 0.3 + data[4 * i + 1] * 0.59 + data[4 * i + 2] * 0.11) | 0;
+  // 1) bordes de tabla: trazos rectos largos (horizontales o verticales) se borran antes, para que no arrastren letras pegadas
+  const L = Math.round(60 * k), linea = new Uint8Array(N);
+  for (let y = 0; y < H; y++) { let a = -1; for (let x = 0; x <= W; x++) { const osc = x < W && gris[y * W + x] < 200; if (osc && a < 0) a = x; if (!osc && a >= 0) { if (x - a >= L) for (let t = a; t < x; t++) linea[y * W + t] = 1; a = -1; } } }
+  for (let x = 0; x < W; x++) { let a = -1; for (let y = 0; y <= H; y++) { const osc = y < H && gris[y * W + x] < 200; if (osc && a < 0) a = y; if (!osc && a >= 0) { if (y - a >= L) for (let t = a; t < y; t++) linea[t * W + x] = 1; a = -1; } } }
+  for (let i = 0; i < N; i++) if (linea[i]) gris[i] = 255;
+  // 2) manchas que no son letras (íconos, restos de bordes): se borran
+  const lab = new Int32Array(N), par = [0], x0 = [0], x1 = [0], y0 = [0], y1 = [0];
+  const raiz = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (gris[i] >= 200) continue;
+    const vec = [x > 0 ? lab[i - 1] : 0, y > 0 ? lab[i - W] : 0, y > 0 && x > 0 ? lab[i - W - 1] : 0, y > 0 && x < W - 1 ? lab[i - W + 1] : 0].filter(Boolean);
+    if (!vec.length) { const n = par.length; par.push(n); x0.push(x); x1.push(x); y0.push(y); y1.push(y); lab[i] = n; continue; }
+    let r = raiz(vec[0]); vec.forEach((v) => { const rv = raiz(v); if (rv !== r) { if (rv < r) { par[r] = rv; r = rv; } else par[rv] = r; } });
+    lab[i] = r;
+  }
+  for (let n = par.length - 1; n > 0; n--) { const r = raiz(n); if (r !== n) { x0[r] = Math.min(x0[r], x0[n]); x1[r] = Math.max(x1[r], x1[n]); y0[r] = Math.min(y0[r], y0[n]); y1[r] = Math.max(y1[r], y1[n]); } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (!lab[i]) { data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = 255; continue; }
+    const r = raiz(lab[i]); lab[i] = r;
+    const ok = (y1[r] - y0[r]) <= 45 * k && (x1[r] - x0[r]) <= 120 * k;
+    const v = ok ? gris[i] : 255; data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = v;
+  }
+  return img;
+}
+async function pdfLineasOCR(doc) {
+  if (!window.Tesseract) await cargarScript('lib/tesseract/tesseract.min.js');
+  if (!window.Tesseract) throw new Error('El lector de imágenes no se cargó. Recargue la página.');
+  const w = await window.Tesseract.createWorker('spa', 1, { workerPath: new URL('lib/tesseract/worker.min.js', location.href).href, corePath: new URL('lib/tesseract/', location.href).href, langPath: new URL('lib/tesseract/', location.href).href, gzip: true });
+  try {
+    await w.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '6' });
+    const out = ['[OCR]'];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const pg = await doc.getPage(n);
+      const vp = pg.getViewport({ scale: 300 / 72 });
+      const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: cx, viewport: vp }).promise;
+      cx.putImageData(limpiarParaOCR(cx.getImageData(0, 0, cv.width, cv.height), 1), 0, 0);
+      const r = await w.recognize(cv);
+      r.data.text.split('\n').map((l) => l.replace(/[|\[\]{}()—–_€£$¢]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).forEach((l) => out.push(l));
+    }
+    return out;
+  } finally { await w.terminate(); }
 }
 /** Analiza un archivo sin guardarlo: devuelve lo detectado + comparación con lo ya cargado. */
 async function analizarArchivo(file, opts) {

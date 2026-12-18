@@ -291,7 +291,9 @@
     if (h < 0) return null;
     const hdr = (rows[h] || []).map(normName);
     const find = (re) => hdr.findIndex((x) => re.test(x));
-    const cRut = find(/^RUT/), cNom = find(/NOMBRE|RAZON SOCIAL/), cFol = find(/BOLETA$|^FOLIO$|^N BOLETA$|^NRO BOLETA$|^N$|^NRO$/);
+    const findLast = (re) => { for (let k = hdr.length - 1; k >= 0; k--) if (re.test(hdr[k])) return k; return -1; };
+    // Boletas de terceros: el informe trae el RUT del emisor (la empresa) y el del receptor (el prestador); se usa el último.
+    const cRut = findLast(/^RUT/), cNom = findLast(/NOMBRE|RAZON SOCIAL/), cFol = find(/BOLETA$|^FOLIO$|^N BOLETA$|^NRO BOLETA$|^N$|^NRO$/);
     const cFecha = find(/^FECHA( BOLETA| EMISION)?$/), cEst = find(/^ESTADO$/), cBruto = find(/^(BRUTO|BRUTOS|MONTO|MONTO BRUTO|HONORARIO BRUTO|TOTAL HONORARIOS)$/);
     const cRet = find(/RETENIDO|RETENCION/), cLiq = find(/^PAGADO$|LIQUIDO/), cMes = find(/^MES$/), cItem = find(/^ITEM$/), cTipo = find(/^TIPO DE COSTO$/), cDesc = find(/DESCRIPCION|GLOSA/);
     const out = {};
@@ -523,6 +525,7 @@
    */
   function readBHPdf(lines, fileName, opts) {
     opts = opts || {};
+    lines = lines.slice();
     const warnings = [];
     const res = { tipos: [], oc: null, lc: [], bh: null, pagos: null, banco: [], productos: null, cuentasProductos: null, auxiliares: null, equivalencias: null, plan: null, planCuentas: null, anio: 0, warnings, hojas: [] };
     const cab = normName(lines.slice(0, 40).join(' '));
@@ -531,8 +534,16 @@
     const reRut = /(\d{1,2}\.?\d{3}\.?\d{3}\s?-\s?[\dkK])(?![\d])/, reFecha = /(\d{2})[\/-](\d{2})[\/-](\d{4})/, esNum = /^\$?-?\d{1,3}(\.\d{3})*$|^\$?-?\d+$/;
     const rows = [['Nº boleta', 'Estado', 'Fecha', 'RUT', 'Nombre', 'Brutos', 'Retenido', 'Pagado']];
     let ignoradas = 0;
+    const ocr = lines[0] === '[OCR]';
+    if (ocr) lines = lines.slice(1);
+    const malas = [];
+    let totales = null, vigentes = -1;
     lines.forEach((l) => {
-      const m = reRut.exec(l), fe = reFecha.exec(l);
+      const mv = /VIGENTES\s*:?\s*(\d+)/i.exec(normName(l).replace(/\s+/g, ' ') + ' ' + l); if (mv) vigentes = Number(mv[1]);
+      if (/TOTALES/i.test(l)) { const t = l.split(/\s+/).filter((x) => esNum.test(x)).slice(-3).map((x) => num(x.replace(/[$.]/g, ''))); if (t.length === 3) totales = t; }
+    });
+    lines.forEach((l) => {
+      const ruts = [...l.matchAll(new RegExp(reRut.source, 'g'))], m = ruts[ruts.length - 1], fe = reFecha.exec(l);
       if (!m || !fe || /^\s*TOTAL/i.test(l)) return;
       const tail = l.slice(m.index + m[0].length).trim().split(/\s+/).filter(Boolean);
       const montos = [];
@@ -543,10 +554,22 @@
       const folio = (head.find((t) => /^\d+$/.test(t)) || '').replace(/^0+(?=\d)/, '');
       const estado = /ANUL|NULA/i.test(l) ? 'ANULADA' : 'VIGENTE';
       if (!folio) { ignoradas++; return; }
+      if (Math.abs(montos[0] - montos[1] - montos[2]) > 1) { malas.push(folio); return; }
       rows.push([folio, estado, fe[3] + '-' + fe[2] + '-' + fe[1], m[1].replace(/\s/g, ''), tail.join(' '), montos[0], montos[1], montos[2]]);
     });
     const p = rows.length > 1 ? parseBH(rows, warnings, fileName, 0, tipoDoc) : [];
     (p || []).forEach((b) => { b.mesSugerido = b.mesSugerido || monthOf(b.fDoc) || opts.periodo || ''; b.origenPdf = true; });
+    if (malas.length) warnings.unshift(`Boletas ${malas.join(', ')}: bruto − retenido no da el líquido leído, así que no se incorporan. Revise el PDF e ingréselas a mano o suba la planilla del SII.`);
+    if (ocr) {
+      warnings.push('El PDF no trae texto (viene impreso como imagen): se leyó por reconocimiento de imagen. Revise los montos en la vista previa antes de confirmar.');
+      const vig = (p || []).filter((b) => true);
+      if (totales) {
+        const sb = vig.reduce((t, b) => t + b.total, 0), sl = vig.reduce((t, b) => t + b.liquido, 0);
+        if (Math.abs(sb - totales[0]) > 1 || Math.abs(sl - totales[2]) > 1) warnings.unshift(`Las boletas leídas (bruto ${sb}, líquido ${sl}) no cuadran con los totales del informe (bruto ${totales[0]}, líquido ${totales[2]}). Falta o está mal leída alguna boleta: no confirme sin revisar.`);
+        else warnings.push(`Cuadra con los totales del informe: bruto ${totales[0]}, retenido ${totales[1]}, líquido ${totales[2]}.`);
+      } else warnings.unshift('No se encontró la fila de totales del informe para comprobar la lectura. Revise cada boleta antes de confirmar.');
+      if (vigentes >= 0 && vigentes !== vig.length) warnings.unshift(`El informe dice ${vigentes} boletas vigentes y se leyeron ${vig.length}.`);
+    }
     if (ignoradas) warnings.push(`${ignoradas} renglones con RUT y fecha no se pudieron leer como boleta (revise que el PDF sea el informe del SII).`);
     if (!p || !p.length) warnings.unshift('No se reconocieron boletas en el PDF. Debe ser el informe del SII de boletas de honorarios recibidas o de boletas de terceros.');
     else {
@@ -632,7 +655,11 @@
       (d.bh || []).forEach((b) => {
         const prev = M.facts[b.key];
         if (prev && prev.total !== b.total) avisos.push({ tipo: 'Documento modificado', texto: `Boleta ${b.folio} de ${b.razon}: monto distinto entre cargas (${prev.total} → ${b.total}).` });
-        M.facts[b.key] = Object.assign({}, b, { periodo: b.mesSugerido || (b.split[0] && b.split[0].mes) || monthOf(b.fDoc), src: imp.id, esBH: true });
+        // Las boletas van al flujo por el monto líquido (pagado), no por el bruto.
+        const liq = b.liquido > 0 ? b.liquido : b.total - (b.retencion || 0);
+        const fr = b.total ? liq / b.total : 1;
+        const split = (b.split || []).map((x) => Object.assign({}, x, { monto: Math.round(x.monto * fr) }));
+        M.facts[b.key] = Object.assign({}, b, { neto: liq, split, periodo: b.mesSugerido || (b.split[0] && b.split[0].mes) || monthOf(b.fDoc), src: imp.id, esBH: true });
       });
       if (d.pagos && (!basePag || imp === basePag)) { M.pagos = {}; d.pagos.forEach((p) => (M.pagos[p.key] = Object.assign({}, p, { src: imp.id }))); M.pagosFecha = imp.ultimaFecha || imp.fecha; M.pagosArchivo = imp.ultimoArchivo || imp.archivo; }
       if (d.banco && d.banco.length) M.banco = d.banco;
