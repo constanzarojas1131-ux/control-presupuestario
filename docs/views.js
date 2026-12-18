@@ -161,7 +161,15 @@ V.cargar = () => {
         campo('Mes del libro / boletas', selMes(st.periodo || hoyISO().slice(0, 7), (v) => (st.periodo = v)), 'Para libros del SII y boletas: mes al que corresponde el libro.')),
       S.puedeEditar ? drop : h('p', { class: 'vacio' }, 'Solo lectura.')),
     st.pendientes.map((an, i) => previaCarga(an, () => { st.pendientes.splice(i, 1); render(); })),
-    h('div', { class: 'card' }, h('h2', null, 'Historial de cargas'), historialCargas()));
+    h('div', { class: 'card' }, h('h2', null, 'Historial de cargas'), historialCargas()),
+    window.__cpImportar && S.puedeEditar ? h('div', { class: 'card' }, h('h2', null, 'Traspasar datos de la versión anterior'),
+      h('p', { class: 'sub' }, 'Suba el archivo de respaldo (.json). Se agregan las cargas, clasificaciones y el registro de cambios tal como estaban; no se borra nada de lo que ya exista aquí.'),
+      h('input', { type: 'file', accept: '.json,application/json', onchange: async (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const msg = e.target.nextSibling; msg.textContent = 'Leyendo…';
+        try { const n = await window.__cpImportar(await f.text(), (t) => (msg.textContent = t)); msg.textContent = 'Listo: ' + n + ' registros traspasados. Recargando…'; setTimeout(() => location.reload(), 1200); }
+        catch (er) { msg.textContent = 'No se pudo traspasar: ' + (er.message || er); }
+      } }), h('p', { class: 'sub' }, '')) : null);
 };
 function previaCarga(an, quitar) {
   const p = an.parsed, c = an.comp;

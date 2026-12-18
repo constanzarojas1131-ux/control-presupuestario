@@ -66,6 +66,23 @@
     if (document.body) pie(); else document.addEventListener('DOMContentLoaded', pie);
   })();
 
+  // ── traspaso desde la versión anterior (archivo de respaldo .json) ──
+  window.__cpImportar = async (texto, prog) => {
+    const r = JSON.parse(texto);
+    if (!r || r.formato !== 'cp-respaldo' || !Array.isArray(r.docs)) throw new Error('El archivo no es un respaldo del control presupuestario.');
+    const filas = r.docs.filter((d) => d && typeof d.path === 'string' && d.path.includes('/') && d.data && typeof d.data === 'object')
+      .map((d) => ({ path: d.path, col: colDe(d.path), data: d.data, updated_at: new Date().toISOString() }));
+    // no reemplaza lo que ya exista en la página nueva
+    const existentes = new Set();
+    for (let i = 0; ; i += PAG) { const { data, error } = await sb.from(T.docs).select('path').range(i, i + PAG - 1); if (error) throw err(error); (data || []).forEach((x) => existentes.add(x.path)); if (!data || data.length < PAG) break; }
+    const nuevas = filas.filter((x) => !existentes.has(x.path));
+    for (let i = 0; i < nuevas.length; i += 50) {
+      prog && prog('Traspasando ' + Math.min(i + 50, nuevas.length) + ' de ' + nuevas.length + '…');
+      const { error } = await sb.from(T.docs).insert(nuevas.slice(i, i + 50)); if (error) throw err(error);
+    }
+    return nuevas.length;
+  };
+
   // ── base de datos (misma interfaz que la de Claude) ──
   const PAG = 1000;
   function query(col, filters, order, lim) {
