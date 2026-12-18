@@ -23,7 +23,7 @@ function armarNav() {
 }
 
 // ───────────────────────── FLUJO ─────────────────────────
-const METRICAS_SIMPLE = [['gasto', 'Gasto del mes (cada factura y boleta en la cuenta y mes elegidos + ingreso manual)'], ['ejecutado', 'Gasto del mes + saldo de OC aún sin factura'], ['comprometido', 'Solo OC emitidas (como el Excel)'], ['facturado', 'Solo facturado'], ['pagadoNeto', 'Pagado']];
+const METRICAS_SIMPLE = [['gasto', 'Gasto del mes (cada factura y boleta en la cuenta y mes elegidos + ingreso manual)'], ['facturado', 'Solo facturado'], ['pagadoNeto', 'Pagado']];
 V.flujo = () => {
   const M = S.M;
   const meses = Core.mesesDisponibles(M);
@@ -165,7 +165,7 @@ function vistaLibro(bh) {
     inp.addEventListener('change', () => {
       const v = inp.value.trim();
       if (v === (manual || actual)) return;
-      guardarCampoFact(f, (ed) => { if (!v) { delete ed.cuenta; delete ed.item; delete ed.forzar; } else { ed.cuenta = v; ed.item = ''; ed.forzar = f.assocs.length > 0; } }, v ? 'Asigna cuenta contable' : 'Quita cuenta manual', r.ctas.join(', '), v || 'según OC / reglas');
+      guardarCampoFact(f, (ed) => { if (!v) { delete ed.cuenta; delete ed.item; delete ed.forzar; } else { ed.cuenta = v; ed.item = ''; ed.forzar = f.assocs.length > 0; } }, v ? 'Asigna cuenta contable' : 'Quita cuenta manual', r.ctas.join(', '), v || 'según reglas del proveedor');
     });
     return h('div', null, inp, r.items.length ? h('div', null, h('small', { class: 'mute' }, r.items.join(' / '))) : null);
   };

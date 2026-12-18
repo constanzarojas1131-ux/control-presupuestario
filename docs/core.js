@@ -1031,19 +1031,10 @@
   // ───────────────────────── control presupuestario ─────────────────────────
   /** Partes de una factura por cuenta: lo asociado a OC se reparte por línea; el resto según clasificación manual. */
   function partesFactura(M, f) {
-    const parts = [];
-    if (f.forzarCuenta) {
-      const c = clasificacionSinOC(M, f);
-      return [Object.assign({ monto: f.netoDoc }, c, { origen: 'Cuenta manual (todo el documento)', oc: f.assocs.map((a) => a.oc).join(', ') })];
-    }
-    f.assocs.forEach((a) => {
-      const o = M.ocs[a.oc];
-      const tot = o.lineas.reduce((t, l) => t + l.neto, 0) || 1;
-      o.lineas.forEach((l) => parts.push({ cuenta: l.cuenta || 'SIN CLASIFICAR', item: l.item, tipo: l.tipo, monto: (a.monto * l.neto) / tot, oc: o.num, cod: l.cod, origen: 'OC' }));
-    });
-    const resto = f.netoDoc - f.asignado;
-    if (Math.abs(resto) > 0.5) parts.push(Object.assign({ monto: resto }, clasificacionSinOC(M, f)));
-    return parts;
+    // El flujo usa solo la cuenta y el mes elegidos para el documento (o la regla del proveedor).
+    // La OC asociada (cruce por auxiliar y monto) no aporta cuenta: no se usan los códigos de producto de sus líneas.
+    const c = clasificacionSinOC(M, f);
+    return [Object.assign({ monto: f.netoDoc }, c, { oc: f.assocs.map((a) => a.oc).join(', ') })];
   }
 
   /** Clasificación de la parte de un documento que no está asociada a OC. */
@@ -1131,7 +1122,7 @@
     Object.values(M.ocs).forEach((o) => {
       if (o.nula) { resumen.anuladas.n++; resumen.anuladas.neto += o.netoOC; return; }
       const tot = o.netoOC || 1;
-      o.lineas.forEach((l) => {
+      if (filtro.conOC) o.lineas.forEach((l) => {
         const r = fila(o.mes, l.cuenta || 'SIN CLASIFICAR', l.item, l.tipo);
         r.comprometido += l.neto;
         r.saldoOC += Math.max(o.saldo, 0) * (l.neto / tot);
@@ -1151,7 +1142,7 @@
           const monto = p0.monto * kMes;
           const r = fila(imp.mes, p0.cuenta, p0.item, p0.tipo);
           r.facturado += monto;
-          if (p0.origen === 'OC') r.factConOC += monto; else r.factSinOC += monto;
+          if (f.assocs.length) r.factConOC += monto; else r.factSinOC += monto;
           if (f.esBH) r.bh += monto;
           const share = f.netoDoc ? monto / f.netoDoc : 0;
           r.iva += f.ivaDoc * share; r.totalDoc += f.totalDoc * share;

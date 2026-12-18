@@ -44,7 +44,7 @@ V.inicio = () => {
           h('li', null, 'Maestro general Softland: productos y cuentas contables.'), h('li', null, 'OC mensual de Softland, libro de compras del SII, boletas de honorarios y Excel de pagos (CxP).')),
         h('button', { class: 'primary', onclick: () => go('cargar') }, 'Ir a Cargar archivos')));
   }
-  const cp = Core.controlPresupuestario(M);
+  const cp = Core.controlPresupuestario(M, { conOC: true });
   const meses = [...new Set(cp.rows.map((r) => r.mes))].sort();
   const porMes = meses.map((m) => { const rs = cp.rows.filter((r) => r.mes === m); const sum = (k) => rs.reduce((t, r) => t + r[k], 0); return { m, comp: sum('comprometido'), fact: sum('facturado'), saldo: sum('saldoOC'), man: sum('manual'), ejec: sum('ejecutado'), pag: sum('pagadoNeto'), pp: sum('porPagarNeto') }; });
   const sel = S.f.inicioMes && meses.includes(S.f.inicioMes) ? S.f.inicioMes : meses[meses.length - 1];

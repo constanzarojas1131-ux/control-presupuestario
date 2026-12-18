@@ -480,7 +480,7 @@
     const KH = ['Mes', 'Tipo de costo', 'Ítem presupuestario', 'Cuenta', 'Descripción cuenta', 'Comprometido OC (neto)', 'Saldo OC por facturar', 'Facturado (neto)', 'Facturado con OC', 'Facturado sin OC', 'Boletas de honorarios (incl. en facturado)', 'Gasto manual', 'Ejecutado (facturado + saldo OC + manual)', 'IVA facturado', 'Total facturado', 'Pagado (equiv. neto)', 'Por pagar (equiv. neto)', 'Nº OC', 'Nº documentos'];
     KH.forEach((t, i) => (wk.getCell(4, i + 1).value = t));
     header(wk.getRow(4), 1, KH.length);
-    const cp = Core.controlPresupuestario(M, { desde, hasta });
+    const cp = Core.controlPresupuestario(M, { desde, hasta, conOC: true });
     let rk = 5;
     const NUMS = ['comprometido', 'saldoOC', 'facturado', 'factConOC', 'factSinOC', 'bh', 'manual', 'ejecutado', 'iva', 'totalDoc', 'pagadoNeto', 'porPagarNeto'];
     [...new Set(cp.rows.map((x) => x.mes))].forEach((ym) => {

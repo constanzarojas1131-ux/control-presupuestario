@@ -379,7 +379,7 @@ V.control = () => {
   const M = S.M;
   const meses = Core.mesesDisponibles(M);
   const st = (S.f.ctl = S.f.ctl || { desde: meses[0] || '', hasta: meses[meses.length - 1] || '', tipo: 'Todos', met: 'ejecutado', por: 'item' });
-  const cp = Core.controlPresupuestario(M, { desde: st.desde, hasta: st.hasta });
+  const cp = Core.controlPresupuestario(M, { desde: st.desde, hasta: st.hasta, conOC: true });
   const rows = cp.rows.filter((r) => st.tipo === 'Todos' || r.tipo === st.tipo);
   const t = tabActual('control', 'matriz');
   const sinCla = Object.values(M.facts).filter((f) => f.enFlujo && Core.partesFactura(M, f).some((p) => p.cuenta === 'SIN CLASIFICAR') && Math.abs(f.netoDoc) > 0);
@@ -417,16 +417,10 @@ function matriz(rows, st) {
 function drill(g, mes) {
   const M = S.M;
   const match = (cuenta, item, tipo) => (S.f.ctl.por === 'item' ? (item || (M.planPorCuenta[cuenta] || {}).item || (cuenta === 'SIN CLASIFICAR' ? 'Gastos sin clasificación' : 'Cuenta sin ítem asignado')) === g.item : cuenta === g.cuenta) && ((tipo || (M.planPorCuenta[cuenta] || {}).tipo || 'Sin tipo') === g.tipo);
-  const lineas = [];
-  Object.values(M.ocs).forEach((o) => { if (o.nula || o.mes !== mes) return; o.lineas.forEach((l) => { if (match(l.cuenta || 'SIN CLASIFICAR', l.item, l.tipo)) lineas.push({ o, l, saldo: Math.max(o.saldo, 0) * (l.neto / (o.netoOC || 1)) }); }); });
   const docs = [];
   Object.values(M.facts).forEach((f) => { if (!f.enFlujo) return; f.imputaciones.forEach((imp) => { if (imp.mes !== mes) return; const k = f.netoDoc ? imp.monto / f.netoDoc : 0; Core.partesFactura(M, f).forEach((p) => { if (match(p.cuenta, p.item, p.tipo)) docs.push({ f, p, monto: p.monto * k }); }); }); });
   const mans = (M.manuales || []).filter((x) => x.mes === mes && match(x.cuenta, x.item, x.tipo));
   modal(`${g.label} · ${Core.mesLabel(mes)}`, h('div', null,
-    h('h3', null, `Líneas de OC emitidas en el mes (${lineas.length})`),
-    lineas.length ? h('div', { class: 'scroll' }, h('table', { class: 'data mini' }, h('thead', null, h('tr', null, ['OC', 'Proveedor', 'Producto', 'Descripción', 'Neto', 'Saldo por facturar', 'Estado'].map((t) => h('th', null, t)))),
-      h('tbody', null, lineas.map((x) => h('tr', { class: 'click', onclick: () => ocDialog(x.o) }, h('td', null, x.o.num), h('td', null, x.o.proveedor), h('td', null, x.l.cod), h('td', null, x.l.desc), h('td', { class: 'num' }, fmt(x.l.neto)), h('td', { class: 'num' }, fmt(x.saldo)), h('td', null, badge(x.o.estadoControl))))),
-      h('tfoot', null, h('tr', null, h('td', { colspan: 4 }, 'Total'), h('td', { class: 'num' }, fmt(lineas.reduce((t, x) => t + x.l.neto, 0))), h('td', { class: 'num' }, fmt(lineas.reduce((t, x) => t + x.saldo, 0))), h('td'))))) : h('p', { class: 'mute' }, '—'),
     h('h3', null, `Documentos imputados al mes (${docs.length})`),
     docs.length ? h('div', { class: 'scroll' }, h('table', { class: 'data mini' }, h('thead', null, h('tr', null, ['Documento', 'Proveedor', 'Libro', 'Monto', 'Origen', 'OC', 'Pago'].map((t) => h('th', null, t)))),
       h('tbody', null, docs.map((x) => h('tr', { class: 'click', onclick: () => factDialog(x.f) }, h('td', null, docTxt(x.f)), h('td', null, x.f.razon), h('td', null, Core.mesLabel(x.f.periodo)), h('td', { class: 'num' }, fmt(x.monto)), h('td', null, x.p.origen), h('td', null, x.p.oc || ''), h('td', null, badge(x.f.estadoPago))))),
