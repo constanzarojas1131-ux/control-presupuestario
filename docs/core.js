@@ -878,6 +878,14 @@
         const cand = ncs.filter((n) => n.rut === f.rut && !usadas.has(n.key) && Math.abs(Math.abs(n.total) - f.total) <= 1 && (n.fDoc || '') >= (f.fDoc || '')).sort((a, b) => (a.fDoc < b.fDoc ? -1 : 1));
         if (cand.length) { usadas.add(cand[0].key); f.ncAnula = cand[0].key; cand[0].anulaA = f.key; }
       });
+      // NC de cualquier mes que anula una factura completa de otro libro (aunque la hoja de pagos aún no lo diga):
+      // mismo RUT, mismo total y factura anterior o del mismo día. Solo si hay una única factura posible (las ambiguas no se aplican).
+      M.ncAmbiguas = [];
+      ncs.filter((n) => !n.anulaA && !usadas.has(n.key)).sort((a, b) => (a.fDoc < b.fDoc ? -1 : 1)).forEach((n) => {
+        const cand = Object.values(M.facts).filter((f) => f.sg > 0 && !f.esBH && !f.anulada && f.rut === n.rut && Math.abs(f.total - Math.abs(n.total)) <= 1 && (f.fDoc || '') <= (n.fDoc || ''));
+        if (cand.length === 1) { const f = cand[0]; usadas.add(n.key); f.anulada = true; f.ncAnula = n.key; n.anulaA = f.key; }
+        else if (cand.length > 1) M.ncAmbiguas.push({ nc: n.key, facturas: cand.map((f) => f.key) });
+      });
       // lo anulado no va al flujo: la factura anulada y la NC que la anula (salvo que se incluya a mano)
       Object.values(M.facts).forEach((f) => {
         const ed = edits.fact[f.key] || {};
