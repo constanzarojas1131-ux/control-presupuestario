@@ -136,38 +136,25 @@
       [4, 5, 6].forEach((x) => (wf.getCell(`${col}${x}`).numFmt = FMT_TOT));
     });
     wf.getCell('A6').font = { bold: true };
-    wf.getCell('A8').value = 'Estado de pago de las OC – monto neto (por mes de emisión de la OC)';
+    wf.getCell('A8').value = 'Estado de pago de las compras con OC – facturas con OC en el mes del flujo (neto)';
     hdrMes(wf.getRow(8));
-    MES_COLS.forEach((ym, i) => (wf.getCell(8, cntCol + i).value = 'Nº OC ' + Core.mesNombre(ym) + (ym.slice(0, 4) !== String(anio) ? ' ' + ym.slice(0, 4) : '')));
+    MES_COLS.forEach((ym, i) => (wf.getCell(8, cntCol + i).value = 'Nº ' + Core.mesNombre(ym) + (ym.slice(0, 4) !== String(anio) ? ' ' + ym.slice(0, 4) : '')));
     header(wf.getRow(8), 1, lastMesCol); header(wf.getRow(8), cntCol, cntCol + MES_COLS.length - 1);
-    const estados = ['Pagada contra factura', 'Parcialmente pagada contra factura', 'Pendiente de pago contra factura', 'No pagada (sin factura)', 'Anulada', 'Total OC'];
-    // montos facturados por estado de pago de la factura, según mes de emisión de la OC
-    const porEstado = {};
-    ocs.forEach((o) => {
-      if (o.nula) return;
-      o.facts.forEach((a) => {
-        const f = M.facts[a.fact];
-        const st = f.estadoPago === 'Pagada' || f.estadoPago === 'Cancelada con NC' ? estados[0] : f.estadoPago === 'Parcialmente pagada' ? estados[1] : estados[2];
-        const k = st + '|' + o.mes;
-        porEstado[k] = (porEstado[k] || 0) + a.monto;
+    {
+      const EPO = Core.estadoPagoOC(M, MES_COLS);
+      const filas = EPO.estados.map(([k, label]) => [k, label]).concat([['__tot', 'Total facturas con OC'], ['sinfact', EPO.sinFact]]);
+      filas.forEach(([k, label], j) => {
+        const rr = 9 + j;
+        wf.getCell(rr, 1).value = label;
+        MES_COLS.forEach((ym, i) => {
+          const c = k === '__tot' ? EPO.estados.reduce((t, [kk]) => ({ monto: t.monto + EPO.get(kk, ym).monto, n: t.n + EPO.get(kk, ym).docs.length }), { monto: 0, n: 0 }) : { monto: EPO.get(k, ym).monto, n: EPO.get(k, ym).docs.length };
+          wf.getCell(rr, E + i).value = r0(c.monto); wf.getCell(rr, E + i).numFmt = FMT_PESO;
+          wf.getCell(rr, cntCol + i).value = c.n;
+        });
       });
-    });
-    estados.forEach((st, j) => {
-      const rr = 9 + j;
-      wf.getCell(rr, 1).value = st;
-      MES_COLS.forEach((ym, i) => {
-        const col = colLetter(E + i), cell = wf.getCell(rr, E + i);
-        if (j < 3) cell.value = { formula: `SUMIFS(${qs}!$AC$1:$AC$${NMAX},${qs}!$X$1:$X$${NMAX},$A${rr},${qs}!$W$1:$W$${NMAX},${col}$17)`, result: r0(ocs.filter((o) => !o.nula && o.mes === ym && o.estadoPago === st).reduce((t, o) => t + o.asignado, 0)) };
-        else if (j === 3) cell.value = { formula: `SUMIFS(${qs}!$Y$1:$Y$${NMAX},${qs}!$W$1:$W$${NMAX},${col}$17,${qs}!$X$1:$X$${NMAX},"<>Anulada")-SUM(${col}9:${col}11)` };
-        else if (j === 4) cell.value = { formula: `SUMIFS(${qs}!$Y$1:$Y$${NMAX},${qs}!$X$1:$X$${NMAX},$A${rr},${qs}!$W$1:$W$${NMAX},${col}$17)` };
-        else cell.value = { formula: `SUM(${col}9:${col}12)` };
-        cell.numFmt = FMT_PESO;
-        const cc = wf.getCell(rr, cntCol + i);
-        cc.value = j < 5 ? { formula: `COUNTIFS(${qs}!$X$1:$X$${NMAX},$A${rr},${qs}!$W$1:$W$${NMAX},${col}$17)` } : { formula: `SUM(${colLetter(cntCol + i)}9:${colLetter(cntCol + i)}12)` };
-      });
-    });
-    wf.getRow(14).font = { bold: true };
-    wf.getCell('A15').value = 'Cada OC en su mes de emisión. Cada OC se clasifica una sola vez según el estado de pago de sus facturas (todas pagadas = Pagada; alguna pagada = Parcialmente pagada; ninguna = Pendiente). Monto de esas filas = neto facturado de las OC de ese estado. No pagada = neto OC − facturado (incluye el saldo de OC con facturación parcial). Así los montos suman el Total OC y los Nº OC suman el total de OC no anuladas. Facturas de bancos no se consideran en el flujo.';
+      wf.getRow(12).font = { bold: true };
+    }
+    wf.getCell('A15').value = 'Igual que la página: cada factura con OC en el mes del flujo elegido, según su estado en la hoja de pagos (pagada, parcialmente pagada o pendiente). La última fila es el saldo de las OC aún sin factura, en su mes de emisión.';
     wf.getCell('A15').font = { italic: true, color: { argb: GRIS } };
     wf.getCell('A16').value = 'Año'; wf.getCell('A16').font = { bold: true };
     wf.getCell('B16').value = anio;

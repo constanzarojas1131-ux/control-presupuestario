@@ -57,16 +57,15 @@ V.flujo = () => {
   const totGen = (m) => gs.reduce((t, g) => t + cell(g, m), 0);
   tbody.push(h('tr', { class: 'tot' }, h('td', { colspan: 4 }, 'TOTAL GENERAL'), ms.map((m) => h('td', { class: 'num' }, fmt(totGen(m)))), h('td', { class: 'num' }, fmt(ms.reduce((t, m) => t + totGen(m), 0)))));
 
-  // estado de pago de las OC (por mes de emisión), como el bloque superior del Excel
-  const EST = [['Pagada contra factura', 'Pagada contra factura'], ['Parcialmente pagada contra factura', 'Parcialmente pagada contra factura'], ['Pendiente de pago contra factura', 'Pendiente de pago contra factura'], ['Sin factura', 'No pagada (sin factura)'], ['Anulada', 'Anulada']];
-  const ocsR = Object.values(M.ocs).filter((o) => ms.includes(o.mes));
-  const montoEst = (k, m) => {
-    const os = ocsR.filter((o) => o.mes === m);
-    if (k === 'Anulada') return os.filter((o) => o.nula).reduce((t, o) => t + o.netoOC, 0);
-    if (k === 'Sin factura') return os.filter((o) => !o.nula).reduce((t, o) => t + o.netoOC - o.asignado, 0);
-    return os.filter((o) => !o.nula && o.estadoPago === k).reduce((t, o) => t + o.asignado, 0);
+  // estado de pago de lo comprado con OC: mismas facturas, cuenta y mes del flujo que el informe "Con OC"
+  const EPO = Core.estadoPagoOC(M, ms);
+  const verDocs = (k, label, m) => {
+    const c = EPO.get(k, m);
+    if (k === 'sinfact') { modal(label + ' · ' + Core.mesLabel(m), tabla([{ t: 'Nº OC', v: (o) => Number(o.num) || o.num, num: true }, { t: 'Emisión', v: (o) => o.fEmision, r: (o) => fdate(o.fEmision) }, { t: 'Proveedor', v: (o) => o.proveedor }, { t: 'Neto OC', v: (o) => o.netoOC, num: true, sum: true }, { t: 'Facturado', v: (o) => o.asignado, num: true, sum: true }, { t: 'Saldo sin factura', v: (o) => o.saldo, num: true, sum: true }], c.docs.map((n) => M.ocs[n]), { id: 'epo-oc', totales: true, onRow: ocDialog }), [], { wide: true, cancel: 'Cerrar' }); return; }
+    const fs = c.docs.map((x) => M.facts[x]);
+    const monto = (f) => f.imputaciones.filter((i) => i.mes === m).reduce((t, i) => t + i.monto, 0);
+    modal(label + ' · ' + Core.mesLabel(m), tabla([{ t: 'Documento', v: (f) => docTxt(f) }, { t: 'Proveedor', v: (f) => f.razon }, { t: 'Nº OC', v: (f) => f.assocs.map((a) => a.oc).join(', ') }, { t: 'Ítem presupuestario', v: (f) => itemDoc(M, f) }, { t: 'Neto en el mes', v: monto, num: true, sum: true }, { t: 'Estado pago', v: (f) => f.estadoPago, r: (f) => badge(f.estadoPago) }], fs, { id: 'epo-f', totales: true, onRow: factDialog }), [], { wide: true, cancel: 'Cerrar' });
   };
-  const estRows = EST;
 
   return h('section', null,
     titulo('Flujo presupuestario', 'Montos netos por ítem del presupuesto y mes. Cada factura y boleta entra en la cuenta contable y el mes que usted eligió en el Libro de compras o en Boletas (pagada o no), más el ingreso manual. Haga clic en un monto para ver los documentos que lo forman.'),
@@ -77,12 +76,14 @@ V.flujo = () => {
         h('tbody', null, ['Fijo', 'Variable'].filter((tp) => tipos.includes(tp)).map((tp) => h('tr', null, h('td', null, 'Total General ' + tp), ms.map((m) => h('td', { class: 'num' }, fmt(totTipo(tp, m)))), h('td', { class: 'num b' }, fmt(ms.reduce((t, m) => t + totTipo(tp, m), 0))))),
           tipos.some((tp) => tp !== 'Fijo' && tp !== 'Variable') ? h('tr', null, h('td', null, 'Sin tipo / sin clasificar'), ms.map((m) => h('td', { class: 'num' }, fmt(tipos.filter((tp) => tp !== 'Fijo' && tp !== 'Variable').reduce((t, tp) => t + totTipo(tp, m), 0)))), h('td', { class: 'num b' }, fmt(ms.reduce((t, m) => t + tipos.filter((tp) => tp !== 'Fijo' && tp !== 'Variable').reduce((a, tp) => a + totTipo(tp, m), 0), 0)))) : null,
           h('tr', { class: 'tot' }, h('td', null, 'TOTAL'), ms.map((m) => h('td', { class: 'num' }, fmt(totGen(m)))), h('td', { class: 'num' }, fmt(ms.reduce((t, m) => t + totGen(m), 0))))))),
-    h('div', { class: 'card' }, h('h2', null, 'Estado de pago de las OC (neto, por mes de emisión)'), h('p', { class: 'sub' }, 'Cada OC cuenta una vez, según el pago de sus facturas. No pagada = neto OC − facturado. Los montos suman el total OC y los Nº suman las OC no anuladas.'),
-      h('table', { class: 'data mini' }, h('thead', null, h('tr', null, h('th', null, 'Estado'), ms.map((m) => h('th', { class: 'num' }, Core.mesLabel(m))), ms.map((m) => h('th', { class: 'num' }, 'Nº ' + Core.mesNombre(m).slice(0, 3))))),
-        h('tbody', null, estRows.map(([k, label]) => h('tr', null, h('td', null, label),
-          ms.map((m) => h('td', { class: 'num click', title: 'Ver estas OC', onclick: () => { S.f.ordEst = label; S.f.ordMes = m; go('ordenes'); } }, fmt(montoEst(k, m)))),
-          ms.map((m) => h('td', { class: 'num' }, fmt(ocsR.filter((o) => o.mes === m && o.estadoPago === k).length))))),
-          h('tr', { class: 'tot' }, h('td', null, 'Total OC (sin anuladas)'), ms.map((m) => h('td', { class: 'num' }, fmt(ocsR.filter((o) => o.mes === m && !o.nula).reduce((t, o) => t + o.netoOC, 0)))), ms.map((m) => h('td', { class: 'num' }, fmt(ocsR.filter((o) => o.mes === m && !o.nula).length))))))),
+    h('div', { class: 'card' }, h('h2', null, 'Estado de pago de las compras con OC'), h('p', { class: 'sub' }, 'Facturas con orden de compra en el mes del flujo que usted eligió, según su estado en la hoja de pagos (como el informe "Con OC"). Aparte, el saldo de las OC que aún no tiene factura, en su mes de emisión. Haga clic en un monto para ver el detalle.'),
+      h('table', { class: 'data mini' }, h('thead', null, h('tr', null, h('th', null, 'Estado'), ms.map((m) => h('th', { class: 'num' }, Core.mesLabel(m))), h('th', { class: 'num' }, 'Total'), ms.map((m) => h('th', { class: 'num' }, 'Nº ' + Core.mesNombre(m).slice(0, 3))))),
+        h('tbody', null, EPO.estados.map(([k, label]) => h('tr', null, h('td', null, label),
+          ms.map((m) => h('td', { class: 'num click', title: 'Ver facturas', onclick: () => verDocs(k, label, m) }, fmt(EPO.get(k, m).monto))),
+          h('td', { class: 'num b' }, fmt(ms.reduce((t, m) => t + EPO.get(k, m).monto, 0))),
+          ms.map((m) => h('td', { class: 'num' }, fmt(EPO.get(k, m).docs.length))))),
+          h('tr', { class: 'tot' }, h('td', null, 'Total facturas con OC'), ms.map((m) => h('td', { class: 'num' }, fmt(EPO.estados.reduce((t, [k]) => t + EPO.get(k, m).monto, 0)))), h('td', { class: 'num' }, fmt(ms.reduce((a, m) => a + EPO.estados.reduce((t, [k]) => t + EPO.get(k, m).monto, 0), 0))), ms.map((m) => h('td', { class: 'num' }, fmt(EPO.estados.reduce((t, [k]) => t + EPO.get(k, m).docs.length, 0))))),
+          h('tr', null, h('td', null, EPO.sinFact), ms.map((m) => h('td', { class: 'num click', title: 'Ver OC', onclick: () => verDocs('sinfact', 'OC sin factura', m) }, fmt(EPO.get('sinfact', m).monto))), h('td', { class: 'num b' }, fmt(ms.reduce((t, m) => t + EPO.get('sinfact', m).monto, 0))), ms.map((m) => h('td', { class: 'num' }, fmt(EPO.get('sinfact', m).docs.length))))))),
     h('div', { class: 'card' }, h('h2', null, 'Flujo por ítem del presupuesto'),
       rows.length ? h('div', { class: 'scroll' }, h('table', { class: 'data matriz' }, h('thead', null, h('tr', null, ['Tipo de costo', 'Ítem presupuesto', 'Código cuenta', 'Descripción cuenta'].map((t) => h('th', null, t)), ms.map((m) => h('th', { class: 'num' }, Core.mesLabel(m))), h('th', { class: 'num' }, 'Total'))), h('tbody', null, tbody)))
         : h('p', { class: 'vacio' }, 'Sin datos. Cargue los archivos en "Cargar archivos".')));

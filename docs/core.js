@@ -1197,6 +1197,26 @@
     return { rows, resumen };
   }
 
+  /**
+   * Estado de pago de lo comprado con OC, igual que el flujo: facturas con OC en el mes del flujo elegido, por su estado de pago
+   * (pagada / parcial / pendiente), y aparte el saldo de OC aún sin facturar (por mes de emisión de la OC).
+   */
+  const ESTADOS_PAGO_OC = [['pagada', 'Facturas con OC pagadas'], ['parcial', 'Facturas con OC parcialmente pagadas'], ['pendiente', 'Facturas con OC pendientes de pago']];
+  function estadoPagoOC(M, meses) {
+    const cat = (f) => (f.estadoPago === 'Pagada' || f.estadoPago === 'Cancelada con NC' || f.sg < 0 ? 'pagada' : f.estadoPago === 'Parcialmente pagada' ? 'parcial' : 'pendiente');
+    const celdas = {};
+    const celda = (k, m) => (celdas[k + '|' + m] = celdas[k + '|' + m] || { monto: 0, docs: [] });
+    Object.values(M.facts).forEach((f) => {
+      if (!f.enFlujo || !f.assocs.length) return;
+      f.imputaciones.forEach((imp) => { if (!meses.includes(imp.mes)) return; const c = celda(cat(f), imp.mes); c.monto += imp.monto; c.docs.push(f.key); });
+    });
+    Object.values(M.ocs).forEach((o) => {
+      if (o.nula || !meses.includes(o.mes) || o.saldo <= M.cfg.tolerancia) return;
+      const c = celda('sinfact', o.mes); c.monto += o.saldo; c.docs.push(o.num);
+    });
+    return { estados: ESTADOS_PAGO_OC, sinFact: 'Saldo de OC aún sin factura (por mes de emisión)', get: (k, m) => celdas[k + '|' + m] || { monto: 0, docs: [] } };
+  }
+
   /** Meses disponibles (OC, libros, imputaciones). */
   function mesesDisponibles(M) {
     const set = new Set();
@@ -1209,7 +1229,7 @@
   const api = {
     MESES, TIPOS_DOC, TIPOS_FACTURA, TIPOS_NC, TIPOS_ND, CFG_DEFECTO,
     s, num, normName, normRut, rutValido, toISO, monthOf, mesNombre, mesLabel, mesFromName, tipoFromText, signo, factKey, similitud,
-    fixTexto, grid, parseWorkbook, readFile, readBHPdf, mergeProductosDe, consolidarProductos, consolidarPagos, buildModel, proponer, cuentaSugeridaProveedor, sugerirReglas, clasificacionSinOC, parseBH, validarAsociacion, repartoSugerido, partesFactura, controlPresupuestario, mesesDisponibles,
+    fixTexto, grid, parseWorkbook, readFile, readBHPdf, mergeProductosDe, consolidarProductos, consolidarPagos, buildModel, estadoPagoOC, proponer, cuentaSugeridaProveedor, sugerirReglas, clasificacionSinOC, parseBH, validarAsociacion, repartoSugerido, partesFactura, controlPresupuestario, mesesDisponibles,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;
