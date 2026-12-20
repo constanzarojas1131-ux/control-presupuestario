@@ -61,16 +61,22 @@
     const E = 5; // primera columna de meses
     const lastMesCol = E + MES_COLS.length - 1;
     const cntCol = lastMesCol + 2;
-    wf.getCell('A1').value = 'RESUMEN FLUJO ÓRDENES DE COMPRA (montos netos)';
+    wf.getCell('A1').value = 'RESUMEN FLUJO COMPRAS CON ORDEN DE COMPRA (facturas con OC, montos netos, mes del flujo)';
     wf.getCell('A1').font = { bold: true, size: 14, color: { argb: AZUL } };
-    // datos de apoyo para resultados en caché
-    const sumCuentaMes = {}, sumMes = {};
-    ocs.forEach((o) => { if (o.nula) return; o.lineas.forEach((l) => { const k = (l.cuenta || 'Código no está en tabla') + '|' + o.mes; sumCuentaMes[k] = (sumCuentaMes[k] || 0) + l.neto; sumMes[o.mes] = (sumMes[o.mes] || 0) + l.neto; }); });
+    // facturas con OC por cuenta y mes del flujo (cuenta y mes elegidos en la página; no se usan los códigos de producto de la OC)
+    const sumMes = {};
+    ocs.forEach((o) => { if (o.nula) return; o.lineas.forEach((l) => { sumMes[o.mes] = (sumMes[o.mes] || 0) + l.neto; }); });
+    const cpOC = Core.controlPresupuestario(M, { desde: MES_COLS[0], hasta: MES_COLS[MES_COLS.length - 1] }).rows.filter((x) => Math.abs(x.factConOC) > 0.5);
+    const conOCCuentaMes = {}, nFactOC = {};
+    const kFila = (tipo, item, cuenta) => (tipo || 'Sin tipo') + '|' + (item || '') + '|' + cuenta;
+    cpOC.forEach((x) => { const k = kFila(x.tipo, x.item, x.cuenta) + '|' + x.mes; conOCCuentaMes[k] = (conOCCuentaMes[k] || 0) + x.factConOC; });
+    Object.values(M.facts).forEach((f) => { if (f.enFlujo && f.assocs.length) f.imputaciones.forEach((imp) => (nFactOC[imp.mes] = (nFactOC[imp.mes] || 0) + 1)); });
 
     const fijos = M.plan.filter((p) => p.tipo === 'Fijo').sort((a, b) => a.orden - b.orden);
     const variables = M.plan.filter((p) => p.tipo !== 'Fijo').sort((a, b) => a.orden - b.orden);
-    const cuentasPlan = new Set(M.plan.map((p) => p.cuenta));
-    const cuentasFuera = [...new Set(ocs.filter((o) => !o.nula).flatMap((o) => o.lineas.map((l) => l.cuenta)).filter((c) => c && !cuentasPlan.has(c)))].sort();
+    const enPlan = new Set(M.plan.map((p) => kFila(p.tipo, p.item, p.cuenta)));
+    const filasFuera = {};
+    cpOC.forEach((x) => { const k = kFila(x.tipo, x.item, x.cuenta); if (!enPlan.has(k)) filasFuera[k] = { tipo: x.tipo, item: x.cuenta === 'SIN CLASIFICAR' ? '(Facturas con OC sin clasificar – asignar cuenta en la página)' : x.item, cuenta: x.cuenta, descCuenta: M.descCuenta[x.cuenta] || '', k }; });
 
     const ROW_HDR = 18;
     let r = ROW_HDR + 1;
@@ -82,11 +88,11 @@
       row.getCell(2).value = p.item || '';
       row.getCell(3).value = p.cuenta;
       row.getCell(4).value = p.descCuenta || M.descCuenta[p.cuenta] || '';
-      const dup = vistos.has(p.cuenta);
-      vistos.add(p.cuenta);
+      const k = p.k || kFila(p.tipo, p.item, p.cuenta);
+      const dup = vistos.has(k);
+      vistos.add(k);
       MES_COLS.forEach((ym, i) => {
-        const col = colLetter(E + i);
-        row.getCell(E + i).value = { formula: `IF(COUNTIF($C$${ROW_HDR}:$C${r - 1},$C${r})>0,0,SUMIFS(${qs}!$H$1:$H$${NMAX},${qs}!$R$1:$R$${NMAX},$C${r},${qs}!$T$1:$T$${NMAX},${col}$17))`, result: dup ? 0 : r0(sumCuentaMes[p.cuenta + '|' + ym] || 0) };
+        row.getCell(E + i).value = dup ? 0 : r0(conOCCuentaMes[k + '|' + ym] || 0);
         row.getCell(E + i).numFmt = FMT_NUM;
       });
       r++;
@@ -105,7 +111,7 @@
     r++;
     const filaVarIni = r;
     variables.forEach(lineaFlujo);
-    cuentasFuera.forEach((c) => lineaFlujo({ tipo: 'Sin tipo', item: '(Cuenta sin ítem presupuestario – asignar en la página)', cuenta: c, descCuenta: M.descCuenta[c] || '' }));
+    Object.values(filasFuera).sort((a, b) => (a.cuenta === 'SIN CLASIFICAR') - (b.cuenta === 'SIN CLASIFICAR') || (a.item < b.item ? -1 : 1)).forEach(lineaFlujo);
     const filaVarFin = r - 1;
     const filaTotVar = r;
     totRow(wf.getRow(filaTotVar), 'Total Costos Variables', filaVarIni, filaVarFin);
@@ -115,13 +121,13 @@
     for (let c = 1; c <= lastMesCol; c++) { rg.getCell(c).fill = fill(AZUL2); rg.getCell(c).font = { bold: true, color: { argb: 'FFFFFFFF' } }; }
     MES_COLS.forEach((ym, i) => { const col = colLetter(E + i); rg.getCell(E + i).value = { formula: `${col}${filaTotFijo}+${col}${filaTotVar}` }; rg.getCell(E + i).numFmt = FMT_TOT; });
     const filaNoc = filaTotGen + 2;
-    wf.getCell(filaNoc, 1).value = 'Nº OC emitidas';
-    wf.getCell(filaNoc, 2).value = 'OC no nulas emitidas en el mes';
-    MES_COLS.forEach((ym, i) => (wf.getCell(filaNoc, E + i).value = ocs.filter((o) => o.mes === ym && !o.nula).length));
+    wf.getCell(filaNoc, 1).value = 'Nº facturas con OC';
+    wf.getCell(filaNoc, 2).value = 'Facturas con OC en el mes del flujo';
+    MES_COLS.forEach((ym, i) => (wf.getCell(filaNoc, E + i).value = nFactOC[ym] || 0));
     const filaCtl = filaNoc + 1;
-    wf.getCell(filaCtl, 1).value = 'Control (OC − Flujo)';
-    wf.getCell(filaCtl, 2).value = 'Debe ser 0: total neto OC del mes menos TOTAL GENERAL. Distinto de 0 = productos sin cuenta en "Cuentas Productos".';
-    MES_COLS.forEach((ym, i) => { const col = colLetter(E + i); wf.getCell(filaCtl, E + i).value = { formula: `SUMIFS(${qs}!$H$1:$H$${NMAX},${qs}!$T$1:$T$${NMAX},${col}$17)-${col}${filaTotGen}` }; wf.getCell(filaCtl, E + i).numFmt = FMT_NUM; });
+    wf.getCell(filaCtl, 1).value = 'Control (fila 12 − Flujo)';
+    wf.getCell(filaCtl, 2).value = 'Debe ser 0: "Total facturas con OC" del estado de pago menos TOTAL GENERAL.';
+    MES_COLS.forEach((ym, i) => { const col = colLetter(E + i); wf.getCell(filaCtl, E + i).value = { formula: `${col}12-${col}${filaTotGen}` }; wf.getCell(filaCtl, E + i).numFmt = FMT_NUM; });
     [filaNoc, filaCtl].forEach((x) => (wf.getRow(x).font = { color: { argb: GRIS } }));
 
     // bloque resumen (filas 3–6) y estado de pago (8–14)
@@ -158,7 +164,7 @@
     wf.getCell('A15').font = { italic: true, color: { argb: GRIS } };
     wf.getCell('A16').value = 'Año'; wf.getCell('A16').font = { bold: true };
     wf.getCell('B16').value = anio;
-    wf.getCell('C16').value = 'Monto neto = Sub Total de cada producto de la OC (menos descuentos), según mes de emisión. OC nulas excluidas.';
+    wf.getCell('C16').value = 'Monto neto de cada factura con OC, en la cuenta contable y el mes del flujo elegidos en la página (cruce factura–OC por monto y auxiliar; no se usan los códigos de producto de la OC). Anuladas y bancos excluidos.';
     MES_COLS.forEach((ym, i) => {
       const col = colLetter(E + i);
       const yearRef = ym.slice(0, 4) === String(anio) ? '$B$16' : ym.slice(0, 4);
@@ -227,7 +233,7 @@
     wo.getCell('AA4').value = 'Diferencia bajo la cual el saldo de la OC se considera cero. Solo informativa: la conciliación automática usa coincidencias exactas.';
     const H7 = ['Nº Orden', 'Estado', 'Etapa', 'Fecha Emisión', 'Fecha Entrega', 'Proveedor', 'Area de Negocio', ' ', 'Total'];
     const EXTRA = { 17: 'Folios LC asociados', 19: 'RUT proveedor (equivalencia)', 23: 'Mes emisión (incl. nulas)', 24: 'Estado pago OC', 25: 'Neto OC (Sub Total)', 26: 'Libro(s) de compras', 27: 'Nº facturas con RUT + total exacto', 28: 'Nº facturas asociadas', 29: 'Neto facturado (asociado, neto + exento)', 30: 'Saldo OC por facturar', 31: 'Estado de facturación', 32: 'Estado de control', 33: 'Tipo de cruce', 34: 'Observaciones' };
-    const LINEA_EXTRA = { 18: 'Cuenta contable', 19: 'Descripción cuenta', 20: 'Mes (no nulas)', 21: 'Nº OC', 22: 'Proveedor', 34: 'Ítem presupuestario', 35: 'Tipo de costo' };
+    const LINEA_EXTRA = { 20: 'Mes (no nulas)', 21: 'Nº OC', 22: 'Proveedor' };
     let ro = 7;
     const hdr7 = wo.getRow(7);
     H7.forEach((t, i) => (hdr7.getCell(i + 1).value = t));
@@ -272,11 +278,8 @@
         [l.l, l.cod, l.desc, l.um, l.cant, l.pu, l.neto, 0, 0, 0, 0, 0, 0, dmy(l.fEnt), l.neto].forEach((v, i) => (lr.getCell(i + 2).value = v));
         // Sub Total original se conserva cuando no hay descuentos; con descuentos, H = neto (Sub Total − descuentos) y N = descuento
         if (l.dsc) { lr.getCell(8).value = l.neto; lr.getCell(14).value = l.dsc; }
-        lr.getCell(18).value = l.cuenta || 'Código no está en tabla';
-        lr.getCell(19).value = l.descCuenta || '';
         lr.getCell(20).value = o.nula ? '' : dateOf(o.mes); lr.getCell(20).numFmt = 'mmm/yyyy';
         lr.getCell(21).value = o.num; lr.getCell(22).value = o.proveedor;
-        lr.getCell(34).value = l.item || ''; lr.getCell(35).value = l.tipo || '';
         [7, 8, 16].forEach((c) => (lr.getCell(c).numFmt = FMT_NUM));
         ro++;
       });
@@ -286,17 +289,17 @@
 
     // ─────────── Detalle OC por Mes ───────────
     const wd = wb.addWorksheet('Detalle OC por Mes');
-    wd.getCell('A1').value = 'Detalle de OC por mes de emisión – monto neto por producto y cuenta contable';
+    wd.getCell('A1').value = 'Detalle de OC por mes de emisión – monto neto por producto';
     wd.getCell('A1').font = { bold: true, size: 14 };
     wd.getCell('A2').value = 'Monto neto = Sub Total de la línea. OC nulas excluidas. Generado desde la página de control presupuestario.';
     const hd = wd.getRow(4);
-    ['Mes emisión', 'Nº OC', 'Proveedor', 'Producto', 'Descripción producto', 'Monto neto (Sub Total)', 'Cuenta contable', 'Descripción cuenta', 'Ítem presupuestario', 'Tipo de costo'].forEach((t, i) => (hd.getCell(i + 1).value = t));
+    ['Mes emisión', 'Nº OC', 'Proveedor', 'Producto', 'Descripción producto', 'Monto neto (Sub Total)', 'Estado de pago OC', 'Facturas asociadas'].forEach((t, i) => (hd.getCell(i + 1).value = t));
     ['Mes emisión', 'Nº OC emitidas', 'Nº productos (líneas)', 'Monto neto total'].forEach((t, i) => (hd.getCell(12 + i).value = t));
-    header(hd, 1, 10); header(hd, 12, 15);
+    header(hd, 1, 8); header(hd, 12, 15);
     let rd = 5;
     ocs.filter((o) => !o.nula).sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : Number(a.num) - Number(b.num))).forEach((o) => o.lineas.forEach((l) => {
       const row = wd.getRow(rd++);
-      [dateOf(o.mes), o.num, o.proveedor, l.cod, l.desc, l.neto, l.cuenta || 'Código no está en tabla', l.descCuenta, l.item, l.tipo].forEach((v, i) => (row.getCell(i + 1).value = v));
+      [dateOf(o.mes), o.num, o.proveedor, l.cod, l.desc, l.neto, ESTADO_OC_X[o.estadoPago] || o.estadoPago, o.facts.map((a) => M.facts[a.fact] && M.facts[a.fact].folio).filter(Boolean).join(' / ') || 'Sin factura'].forEach((v, i) => (row.getCell(i + 1).value = v));
       row.getCell(1).numFmt = 'mmmm yyyy'; row.getCell(6).numFmt = FMT_NUM;
     }));
     MES_COLS.forEach((ym, i) => {
@@ -307,7 +310,7 @@
       row.getCell(15).value = { formula: `SUMIFS(${qs}!$H$1:$H$${NMAX},${qs}!$T$1:$T$${NMAX},L${5 + i})`, result: r0(sumMes[ym] || 0) };
       row.getCell(15).numFmt = FMT_NUM;
     });
-    [14, 8, 40, 14, 50, 16, 13, 34, 34, 11, 2, 16, 14, 14, 18].forEach((w, i) => (wd.getColumn(i + 1).width = w));
+    [14, 8, 40, 14, 50, 16, 24, 24, 2, 2, 2, 16, 14, 14, 18].forEach((w, i) => (wd.getColumn(i + 1).width = w));
     wd.views = [{ state: 'frozen', ySplit: 4 }];
 
     // ─────────── Libros de compras ───────────
@@ -367,34 +370,6 @@
     });
     [10, 40, 13, 12, 44, 13, 40, 10, 14, 10, 30, 50].forEach((w, i) => (we.getColumn(i + 1).width = w));
 
-    // ─────────── Cuentas Productos ───────────
-    const wc = wb.addWorksheet('Cuentas Productos', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ['Código producto', 'Descripción', 'Familia', 'Cuenta contable sugerida', 'Descripción cuenta', 'Ítem presupuestario', 'Tipo de costo', 'Origen clasificación', 'Estado'].forEach((t, i) => (wc.getCell(1, i + 1).value = t));
-    header(wc.getRow(1), 1, 9);
-    wc.getCell('K1').value = 'Clasificación por línea de producto. Ítem y tipo de costo vienen del plan presupuestario (por cuenta) salvo que se hayan fijado por producto en la página.';
-    const prods = Object.values(M.productos).sort((a, b) => (a.cod < b.cod ? -1 : 1));
-    prods.forEach((p, i) => {
-      const row = wc.getRow(i + 2);
-      [p.cod, p.desc, p.familia, p.cuenta || null, p.descCuentaFinal || null, p.itemFinal || null, p.tipoFinal || null, p.editado ? 'Confirmado en la página' : p.origen, p.clasificado ? 'Clasificado' : 'Sin clasificar'].forEach((v, j) => (row.getCell(j + 1).value = v));
-      row.getCell(1).font = { color: { argb: 'FF0000FF' } };
-      row.getCell(5).fill = fill('FFFFF2CC');
-    });
-    [16, 50, 24, 14, 36, 40, 10, 26, 14].forEach((w, i) => (wc.getColumn(i + 1).width = w));
-
-    // ─────────── Plan Cuentas Sugerido ───────────
-    const wp = wb.addWorksheet('Plan Cuentas Sugerido', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ['Descripción cuenta', 'Cuenta contable', 'Nº productos asignados'].forEach((t, i) => (wp.getCell(1, i + 1).value = t));
-    header(wp.getRow(1), 1, 3);
-    wp.getCell('E1').value = 'Código de cuenta por descripción. Nº productos = productos de "Cuentas Productos" con esa descripción.';
-    const NP = prods.length + 2;
-    const plan = M.planCuentas.length ? M.planCuentas : [];
-    plan.forEach((p, i) => {
-      wp.getCell(i + 2, 1).value = p.descCuenta; wp.getCell(i + 2, 2).value = p.cuenta || null; wp.getCell(i + 2, 2).fill = fill('FFFFF2CC');
-      wp.getCell(i + 2, 3).value = { formula: `COUNTIF('Cuentas Productos'!$E$2:$E$${NP},A${i + 2})`, result: prods.filter((x) => x.descCuentaFinal === p.descCuenta).length };
-      wp.getCell(i + 2, 1).font = { color: { argb: 'FF0000FF' } };
-    });
-    [50, 16, 22].forEach((w, i) => (wp.getColumn(i + 1).width = w));
-
     // ─────────── PAGOS ───────────
     const wpg = wb.addWorksheet('PAGOS ', { views: [{ state: 'frozen', ySplit: 1 }] });
     ['Proveedor', 'RUT', 'Tipo', 'Folio', 'Fecha doc.', 'Vencimiento', 'Semana', 'Total', 'Pagado', 'NC aplicada', 'Saldo', 'Estado', 'Vencida', 'Días', 'Libro de Compras', 'Nº OC asociada', 'Estado (clasificado)'].forEach((t, i) => (wpg.getCell(1, i + 1).value = t));
@@ -427,9 +402,9 @@
 
     // ─────────── BOLETAS DE HONORARIOS ───────────
     const bhs = Object.values(M.facts).filter((f) => f.esBH && (f.imputaciones.some((x) => enRango(x.mes)) || enRango(f.periodo))).sort((a, b) => (a.periodo < b.periodo ? -1 : a.periodo > b.periodo ? 1 : a.rut < b.rut ? -1 : 1));
-    const wb2 = wb.addWorksheet('BOLETAS HONORARIOS', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ['RUT Proveedor', 'Razon Social', 'Folio', 'Fecha', 'Descripción', 'Monto bruto', 'Retención', 'Líquido', 'Mes imputación', 'Monto imputado', 'Tipo de costo', 'Ítem', 'Cuenta', 'Nº OC', 'Estado pago', 'En flujo', 'Observaciones'].forEach((t, i) => (wb2.getCell(1, i + 1).value = t));
-    header(wb2.getRow(1), 1, 17);
+    const wb2 = wb.addWorksheet('BOLETAS HONORARIOS Y TERCEROS', { views: [{ state: 'frozen', ySplit: 1 }] });
+    ['RUT Proveedor', 'Razon Social', 'Folio', 'Fecha', 'Descripción', 'Monto bruto', 'Retención', 'Líquido', 'Mes del flujo', 'Monto al flujo (líquido)', 'Tipo de costo', 'Ítem', 'Cuenta', 'Nº OC', 'Estado pago', 'En flujo', 'Observaciones', 'Tipo de boleta'].forEach((t, i) => (wb2.getCell(1, i + 1).value = t));
+    header(wb2.getRow(1), 1, 18);
     let rb = 2;
     bhs.forEach((f) => {
       const cl = Core.partesFactura(M, f);
@@ -437,13 +412,13 @@
         const row = wb2.getRow(rb++);
         [f.rut, f.razon, isNaN(Number(f.folio)) ? f.folio : Number(f.folio), dateISO(f.fDoc), f.descripcion || null, f.total, f.retencion || null, f.liquido || null, dateOf(imp.mes), r0(imp.monto),
           [...new Set(cl.map((p) => p.tipo).filter(Boolean))].join(' / '), [...new Set(cl.map((p) => p.item).filter(Boolean))].join(' / '), [...new Set(cl.map((p) => p.cuenta))].join(' / '),
-          f.assocs.map((a) => a.oc).join(' / ') || null, f.estadoPago, f.enFlujo ? 'Sí' : 'No – ' + f.exclMotivo, f.problemas.join(' | ') || null].forEach((v, j) => (row.getCell(j + 1).value = v));
+          f.assocs.map((a) => a.oc).join(' / ') || null, f.estadoPago, f.enFlujo ? 'Sí' : 'No – ' + f.exclMotivo, f.problemas.join(' | ') || null, f.tipo === 'BTE' ? 'Boleta de terceros' : 'Boleta de honorarios'].forEach((v, j) => (row.getCell(j + 1).value = v));
         row.getCell(4).numFmt = 'dd-mm-yyyy'; row.getCell(9).numFmt = 'mmm-yyyy';
         [6, 7, 8, 10].forEach((c) => (row.getCell(c).numFmt = FMT_NUM));
       });
     });
     if (rb > 2) { const tr = wb2.getRow(rb); tr.getCell(1).value = 'Total'; tr.getCell(10).value = { formula: `SUM(J2:J${rb - 1})` }; tr.getCell(10).numFmt = FMT_TOT; tr.font = { bold: true }; }
-    [13, 36, 8, 11, 50, 13, 12, 12, 11, 13, 9, 40, 13, 9, 18, 10, 40].forEach((w, i) => (wb2.getColumn(i + 1).width = w));
+    [13, 36, 8, 11, 50, 13, 12, 12, 11, 15, 9, 40, 13, 9, 18, 10, 40, 20].forEach((w, i) => (wb2.getColumn(i + 1).width = w));
 
     // ─────────── GASTOS MANUALES ───────────
     const wm = wb.addWorksheet('GASTOS MANUALES', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -460,36 +435,37 @@
 
     // ─────────── CONTROL PRESUPUESTARIO ───────────
     const wk = wb.addWorksheet('CONTROL PRESUPUESTARIO', { views: [{ state: 'frozen', ySplit: 4 }] });
-    wk.getCell('A1').value = 'Control presupuestario: comprometido (OC), facturado (SII) y pagado';
+    wk.getCell('A1').value = 'Control presupuestario: gasto del flujo (facturas, boletas y manuales) y pagado';
     wk.getCell('A1').font = { bold: true, size: 14, color: { argb: AZUL } };
-    wk.getCell('A2').value = 'Comprometido y saldo OC por mes de emisión de la OC. Facturado y pagado por mes de imputación presupuestaria de cada factura. Ejecutado = facturado + saldo de OC por facturar (la OC y su factura no se suman dos veces). Montos netos; IVA y total aparte. Facturas de bancos excluidas del flujo.';
+    wk.getCell('A2').value = 'Igual que el flujo de la página: cada factura y boleta en la cuenta y el mes del flujo elegidos (boletas por monto líquido), más ingresos manuales. Montos netos; IVA y total aparte. Bancos y documentos anulados (factura y su NC) excluidos; las NC parciales restan. El saldo de OC sin factura va aparte en la hoja FLUJO ORDENES DE COMPRA (no tiene cuenta, porque no se usan los códigos de producto).';
     wk.getCell('A2').alignment = { wrapText: true }; wk.mergeCells('A2:P2'); wk.getRow(2).height = 32;
-    const KH = ['Mes', 'Tipo de costo', 'Ítem presupuestario', 'Cuenta', 'Descripción cuenta', 'Comprometido OC (neto)', 'Saldo OC por facturar', 'Facturado (neto)', 'Facturado con OC', 'Facturado sin OC', 'Boletas de honorarios (incl. en facturado)', 'Gasto manual', 'Ejecutado (facturado + saldo OC + manual)', 'IVA facturado', 'Total facturado', 'Pagado (equiv. neto)', 'Por pagar (equiv. neto)', 'Nº OC', 'Nº documentos'];
+    const KH = ['Mes', 'Tipo de costo', 'Ítem presupuestario', 'Cuenta', 'Descripción cuenta', 'Facturado (neto)', 'Facturado con OC', 'Facturado sin OC', 'Boletas (líquido, incl. en facturado)', 'Gasto manual', 'Gasto del flujo (facturado + manual)', 'IVA facturado', 'Total facturado', 'Pagado (equiv. neto)', 'Por pagar (equiv. neto)', 'Nº documentos'];
     KH.forEach((t, i) => (wk.getCell(4, i + 1).value = t));
     header(wk.getRow(4), 1, KH.length);
-    const cp = Core.controlPresupuestario(M, { desde, hasta, conOC: true });
+    const cp = Core.controlPresupuestario(M, { desde, hasta });
     let rk = 5;
-    const NUMS = ['comprometido', 'saldoOC', 'facturado', 'factConOC', 'factSinOC', 'bh', 'manual', 'ejecutado', 'iva', 'totalDoc', 'pagadoNeto', 'porPagarNeto'];
+    const NUMS = ['facturado', 'factConOC', 'factSinOC', 'bh', 'manual', 'gasto', 'iva', 'totalDoc', 'pagadoNeto', 'porPagarNeto'];
+    const NC_ = 5 + NUMS.length;
     [...new Set(cp.rows.map((x) => x.mes))].forEach((ym) => {
       const ini = rk;
       cp.rows.filter((x) => x.mes === ym).forEach((x) => {
         const row = wk.getRow(rk++);
-        [dateOf(ym), x.tipo, x.item, x.cuenta, x.descCuenta].concat(NUMS.map((k) => r0(x[k]))).concat([x.ocs.length, x.facts.length]).forEach((v, j) => (row.getCell(j + 1).value = v));
+        [dateOf(ym), x.tipo, x.item, x.cuenta, x.descCuenta].concat(NUMS.map((k) => r0(x[k]))).concat([x.facts.length]).forEach((v, j) => (row.getCell(j + 1).value = v));
         row.getCell(1).numFmt = 'mmm-yyyy';
-        for (let c = 6; c <= 17; c++) row.getCell(c).numFmt = FMT_NUM;
+        for (let c = 6; c <= NC_; c++) row.getCell(c).numFmt = FMT_NUM;
         if (x.cuenta === 'SIN CLASIFICAR') row.getCell(4).fill = fill('FFFCE4D6');
       });
       const tr = wk.getRow(rk);
       tr.getCell(1).value = 'Total ' + mesLabel(ym);
-      for (let c = 6; c <= 17; c++) { tr.getCell(c).value = { formula: `SUM(${colLetter(c)}${ini}:${colLetter(c)}${rk - 1})` }; tr.getCell(c).numFmt = FMT_TOT; }
+      for (let c = 6; c <= NC_; c++) { tr.getCell(c).value = { formula: `SUM(${colLetter(c)}${ini}:${colLetter(c)}${rk - 1})` }; tr.getCell(c).numFmt = FMT_TOT; }
       for (let c = 1; c <= KH.length; c++) { tr.getCell(c).fill = fill(CELESTE); tr.getCell(c).font = { bold: true }; }
       rk += 2;
     });
     const res = cp.resumen;
-    const resumen = [['OC anuladas (excluidas de compromisos)', res.anuladas.n, r0(res.anuladas.neto)], ['OC pendientes de facturación', res.ocsPendFact, r0(res.montoPendFact)], ['Documentos excluidos del flujo (bancos u otros)', res.excluidas.n, r0(res.excluidas.neto)], ['Gasto facturado sin clasificación', '', r0(res.sinClasificar)], ['Gastos ingresados manualmente', (M.manuales || []).length, r0(res.manual)]];
+    const resumen = [['OC anuladas', res.anuladas.n, r0(res.anuladas.neto)], ['OC con saldo aún sin factura (todas las cargas)', res.ocsPendFact, r0(res.montoPendFact)], ['Documentos excluidos del flujo (bancos, anulados u otros)', res.excluidas.n, r0(res.excluidas.neto)], ['Gasto facturado sin clasificación', '', r0(res.sinClasificar)], ['Gastos ingresados manualmente', (M.manuales || []).length, r0(res.manual)]];
     wk.getCell(rk, 1).value = 'Resumen'; wk.getCell(rk, 1).font = { bold: true };
     resumen.forEach((x, i) => { wk.getCell(rk + 1 + i, 1).value = x[0]; wk.getCell(rk + 1 + i, 4).value = x[1]; wk.getCell(rk + 1 + i, 6).value = x[2]; wk.getCell(rk + 1 + i, 6).numFmt = FMT_NUM; });
-    [12, 10, 40, 14, 34, 16, 16, 16, 16, 16, 16, 16, 18, 14, 16, 16, 16, 8, 10].forEach((w, i) => (wk.getColumn(i + 1).width = w));
+    [12, 10, 40, 14, 34, 16, 16, 16, 16, 16, 18, 14, 16, 16, 16, 10].forEach((w, i) => (wk.getColumn(i + 1).width = w));
 
     // ─────────── Historial ───────────
     if (opts.log && opts.log.length) {

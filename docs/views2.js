@@ -528,14 +528,14 @@ V.informe = () => {
   if (!st.hasta || !st.hasta.startsWith(st.anio)) st.hasta = delAnio[delAnio.length - 1] || st.anio + '-12';
   const ocs = Object.values(M.ocs).filter((o) => o.mes >= st.desde && o.mes <= st.hasta);
   const checks = [
-    ['Líneas de OC sin cuenta (el control del flujo no dará 0)', ocs.reduce((t, o) => t + (o.nula ? 0 : o.lineas.filter((l) => !l.cuenta).length), 0)],
+    ['Facturas con OC sin cuenta contable (asignar en Facturas con y sin OC)', Object.values(M.facts).filter((f) => f.enFlujo && f.assocs.length && f.imputaciones.some((x) => x.mes >= st.desde && x.mes <= st.hasta) && Core.partesFactura(M, f).some((p) => p.cuenta === 'SIN CLASIFICAR')).length],
     ['Propuestas exactas sin confirmar', Object.values(M.propuestas).filter((p) => p.tipo === 'Exacta única').length],
     ['Facturas con varias OC posibles sin resolver', Object.values(M.propuestas).filter((p) => /Varias/.test(p.tipo)).length],
     ['Proveedores de OC sin RUT o por revisar', Object.values(M.provs).filter((p) => p.estado === 'Sin RUT' || p.estado === 'Revisar').length],
-    ['Documentos sin clasificación (sin OC)', Object.values(M.facts).filter((f) => f.enFlujo && Core.partesFactura(M, f).some((p) => p.cuenta === 'SIN CLASIFICAR')).length],
+    ['Documentos sin OC sin clasificación', Object.values(M.facts).filter((f) => f.enFlujo && !f.assocs.length && f.imputaciones.some((x) => x.mes >= st.desde && x.mes <= st.hasta) && Core.partesFactura(M, f).some((p) => p.cuenta === 'SIN CLASIFICAR')).length],
     ['OC con diferencia por revisar', ocs.filter((o) => o.estadoControl === 'Diferencia por revisar').length],
   ];
-  const hojas = ['FLUJO ORDENES DE COMPRA', 'OC ' + st.anio, 'Detalle OC por Mes', 'LC <mes> (un libro por mes)', 'Equivalencias', 'Cuentas Productos', 'Plan Cuentas Sugerido', 'PAGOS', 'BOLETAS HONORARIOS', 'GASTOS MANUALES', 'CONTROL PRESUPUESTARIO', 'Historial de cambios'];
+  const hojas = ['FLUJO ORDENES DE COMPRA (facturas con OC por cuenta y mes del flujo, estado de pago y saldo OC sin factura)', 'FLUJO PRESUPUESTARIO', 'OC ' + st.anio, 'Detalle OC por Mes', 'LC <mes> (un libro por mes)', 'Equivalencias', 'PAGOS', 'BOLETAS HONORARIOS Y TERCEROS', 'GASTOS MANUALES', 'CONTROL PRESUPUESTARIO', 'Historial de cambios'];
   return h('section', null,
     titulo('Generar informe', 'Excel consolidado con la estructura de "informe oc.xlsx". Las fórmulas del flujo (SUMIFS, COUNTIFS) se conservan; asociaciones, estados e imputaciones van como valores con su respaldo.'),
     h('div', { class: 'card' }, h('div', { class: 'row' },
