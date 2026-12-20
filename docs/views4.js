@@ -306,6 +306,16 @@ function vistaSinOC(M, docs, st) {
     ], rows, { id: 'sinoc', totales: true, onRow: (f) => factDialog(f), placeholder: 'Buscar proveedor, RUT o folio…',
       tools: [h('select', { 'aria-label': 'Filtro', onchange: (e) => { S.f.sinocFil = e.target.value; render(); } }, [['todas', 'Todas'], ['falta', 'Requieren OC (falta)'], ['noreq', 'No requieren OC']].map(([v, tx]) => h('option', { value: v, selected: v === fil }, tx)))] }));
 }
+/** Ítem de la factura; si no tiene, sugerencia según los mismos códigos de producto en facturas ya clasificadas (se aplica solo con su clic). */
+function itemConSugerencia(M, f) {
+  const it = itemDoc(M, f);
+  if (!/Sin clasificar/.test(it)) return it;
+  const sg = Core.sugerenciaPorProducto(M, f);
+  if (!sg) return badge('Sin clasificar', 'bad');
+  return h('span', { onclick: (e) => e.stopPropagation() }, badge('Sin clasificar', 'bad'), h('br'),
+    h('small', { class: 'mute', title: 'Mismos productos (' + sg.cods.join(', ') + ') en ' + sg.nFacts + ' factura(s) que usted ya clasificó' + (sg.otras ? '; también hay ' + sg.otras + ' otra(s) cuenta(s) posibles' : '') }, 'Sugerida: ' + sg.item + ' · ' + sg.cuenta + ' '),
+    S.puedeEditar ? h('button', { class: 'sm', onclick: () => guardarCampoFact(f, (ed) => { ed.item = sg.item; ed.cuenta = sg.cuenta; ed.tipoCosto = sg.tipo; ed.forzar = true; }, 'Aplica cuenta sugerida por código de producto', 'Sin clasificar', `${sg.item} · ${sg.cuenta} · ${sg.tipo}`) }, 'Aplicar') : null);
+}
 function vistaConOC(M, docs, st) {
   // Filas como "Detalle OC por Mes": una por línea de OC y documento, con el neto facturado repartido según el neto de cada línea.
   const det = [];
@@ -331,6 +341,7 @@ function vistaConOC(M, docs, st) {
       { t: 'Proveedor', v: (f) => f.razon },
       { t: 'Nº OC', v: (f) => f.assocs.map((a) => a.oc).join(', '), r: (f) => f.assocs.map((a) => h('button', { class: 'link', onclick: () => M.ocs[a.oc] && ocDialog(M.ocs[a.oc]) }, a.oc)) },
       { t: 'Códigos de producto', v: (f) => [...new Set(f.assocs.flatMap((a) => (M.ocs[a.oc] ? M.ocs[a.oc].lineas.map((l) => l.cod) : [])))].join(', '), r: (f) => h('small', null, [...new Set(f.assocs.flatMap((a) => (M.ocs[a.oc] ? M.ocs[a.oc].lineas.map((l) => l.cod || l.desc) : [])))].join(', ')) },
+      { t: 'Ítem presupuestario', v: (f) => itemDoc(M, f), r: (f) => itemConSugerencia(M, f) },
       { t: 'Descripción', v: (f) => f.descripcion, r: (f) => descInput(f) },
       { t: 'Neto doc.', v: (f) => f.netoDoc, num: true, sum: true },
       { t: 'Asignado a OC', v: (f) => f.asignado, num: true, sum: true },

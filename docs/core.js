@@ -1201,6 +1201,51 @@
    * Estado de pago de lo comprado con OC, igual que el flujo: facturas con OC en el mes del flujo elegido, por su estado de pago
    * (pagada / parcial / pendiente), y aparte el saldo de OC aún sin facturar (por mes de emisión de la OC).
    */
+  /**
+   * Cuenta de los productos de una OC según su factura en el flujo (sentido único: factura → producto).
+   * No usa la cuenta del maestro de productos. Devuelve { estado, cuenta, item, tipo, meses, facturas, txt }.
+   */
+  function cuentaOCSegunFactura(M, o) {
+    const fs = (o.facts || []).map((a) => M.facts[a.fact]).filter((f) => f && f.enFlujo);
+    if (!fs.length) return { estado: 'Sin factura', cuenta: '', item: '', tipo: '', meses: [], facturas: [], txt: 'Sin factura – sin cuenta' };
+    const cl = {};
+    fs.forEach((f) => partesFactura(M, f).forEach((p) => { const k = p.cuenta + '|' + (p.item || '') + '|' + (p.tipo || ''); cl[k] = cl[k] || { cuenta: p.cuenta, item: p.item || (M.planPorCuenta[p.cuenta] || {}).item || '', tipo: p.tipo || (M.planPorCuenta[p.cuenta] || {}).tipo || '' }; }));
+    const vals = Object.values(cl);
+    const meses = [...new Set(fs.flatMap((f) => f.imputaciones.map((x) => x.mes)))].sort();
+    const facturas = fs.map((f) => f.folio);
+    if (vals.length === 1 && vals[0].cuenta === 'SIN CLASIFICAR') return { estado: 'Sin clasificar', cuenta: '', item: '', tipo: '', meses, facturas, txt: 'Sin clasificar (asignar cuenta a la factura)' };
+    if (vals.length === 1) return Object.assign({ estado: 'Según factura', meses, facturas, txt: vals[0].item + ' · ' + vals[0].cuenta }, vals[0]);
+    return { estado: 'Varias', cuenta: vals.map((v) => v.cuenta).join(' / '), item: vals.map((v) => v.item || 'Sin clasificar').join(' / '), tipo: [...new Set(vals.map((v) => v.tipo).filter(Boolean))].join(' / '), meses, facturas, txt: 'Varias: ' + vals.map((v) => (v.cuenta === 'SIN CLASIFICAR' ? 'Sin clasificar' : v.item || v.cuenta)).join(' / ') };
+  }
+
+  /**
+   * Sugerencia de cuenta para una factura con OC sin clasificar: busca los mismos códigos de producto en otras
+   * facturas que usted ya clasificó a mano. Solo sugiere; nunca se aplica sola. null si no hay base o es ambigua.
+   */
+  function sugerenciaPorProducto(M, f) {
+    if (!f.assocs || !f.assocs.length || !f.enFlujo) return null;
+    if (!partesFactura(M, f).some((p) => p.cuenta === 'SIN CLASIFICAR')) return null;
+    if (!M.__idxProd) {
+      const idx = {};
+      Object.values(M.facts).forEach((g) => {
+        if (!g.enFlujo || !g.assocs.length || !(g.itemManual || g.cuentaManual)) return;
+        const c = clasificacionSinOC(M, g);
+        if (c.cuenta === 'SIN CLASIFICAR') return;
+        const k = c.tipo + '|' + c.item + '|' + c.cuenta;
+        const cods = new Set(g.assocs.flatMap((a) => (M.ocs[a.oc] ? M.ocs[a.oc].lineas.map((l) => l.cod).filter(Boolean) : [])));
+        cods.forEach((cod) => { const x = (idx[cod] = idx[cod] || {}); (x[k] = x[k] || { cuenta: c.cuenta, item: c.item, tipo: c.tipo, facts: new Set() }).facts.add(g.key); });
+      });
+      Object.defineProperty(M, '__idxProd', { value: idx, enumerable: false });
+    }
+    const cods = [...new Set(f.assocs.flatMap((a) => (M.ocs[a.oc] ? M.ocs[a.oc].lineas.map((l) => l.cod).filter(Boolean) : [])))];
+    const votos = {};
+    cods.forEach((cod) => Object.entries(M.__idxProd[cod] || {}).forEach(([k, v]) => { const x = (votos[k] = votos[k] || { cuenta: v.cuenta, item: v.item, tipo: v.tipo, cods: [], facts: new Set() }); x.cods.push(cod); v.facts.forEach((fk) => x.facts.add(fk)); }));
+    const ord = Object.values(votos).sort((a, b) => b.cods.length - a.cods.length || b.facts.size - a.facts.size);
+    if (!ord.length) return null;
+    if (ord[1] && ord[1].cods.length === ord[0].cods.length && ord[1].facts.size === ord[0].facts.size) return null;
+    return { cuenta: ord[0].cuenta, item: ord[0].item, tipo: ord[0].tipo, cods: ord[0].cods, nFacts: ord[0].facts.size, otras: ord.length - 1 };
+  }
+
   const ESTADOS_PAGO_OC = [['pagada', 'Facturas con OC pagadas'], ['parcial', 'Facturas con OC parcialmente pagadas'], ['pendiente', 'Facturas con OC pendientes de pago']];
   function estadoPagoOC(M, meses) {
     const cat = (f) => (f.estadoPago === 'Pagada' || f.estadoPago === 'Cancelada con NC' || f.sg < 0 ? 'pagada' : f.estadoPago === 'Parcialmente pagada' ? 'parcial' : 'pendiente');
@@ -1229,7 +1274,7 @@
   const api = {
     MESES, TIPOS_DOC, TIPOS_FACTURA, TIPOS_NC, TIPOS_ND, CFG_DEFECTO,
     s, num, normName, normRut, rutValido, toISO, monthOf, mesNombre, mesLabel, mesFromName, tipoFromText, signo, factKey, similitud,
-    fixTexto, grid, parseWorkbook, readFile, readBHPdf, mergeProductosDe, consolidarProductos, consolidarPagos, buildModel, estadoPagoOC, proponer, cuentaSugeridaProveedor, sugerirReglas, clasificacionSinOC, parseBH, validarAsociacion, repartoSugerido, partesFactura, controlPresupuestario, mesesDisponibles,
+    fixTexto, grid, parseWorkbook, readFile, readBHPdf, mergeProductosDe, consolidarProductos, consolidarPagos, buildModel, estadoPagoOC, cuentaOCSegunFactura, sugerenciaPorProducto, proponer, cuentaSugeridaProveedor, sugerirReglas, clasificacionSinOC, parseBH, validarAsociacion, repartoSugerido, partesFactura, controlPresupuestario, mesesDisponibles,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

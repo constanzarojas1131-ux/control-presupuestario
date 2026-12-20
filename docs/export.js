@@ -233,7 +233,7 @@
     wo.getCell('AA4').value = 'Diferencia bajo la cual el saldo de la OC se considera cero. Solo informativa: la conciliación automática usa coincidencias exactas.';
     const H7 = ['Nº Orden', 'Estado', 'Etapa', 'Fecha Emisión', 'Fecha Entrega', 'Proveedor', 'Area de Negocio', ' ', 'Total'];
     const EXTRA = { 17: 'Folios LC asociados', 19: 'RUT proveedor (equivalencia)', 23: 'Mes emisión (incl. nulas)', 24: 'Estado pago OC', 25: 'Neto OC (Sub Total)', 26: 'Libro(s) de compras', 27: 'Nº facturas con RUT + total exacto', 28: 'Nº facturas asociadas', 29: 'Neto facturado (asociado, neto + exento)', 30: 'Saldo OC por facturar', 31: 'Estado de facturación', 32: 'Estado de control', 33: 'Tipo de cruce', 34: 'Observaciones' };
-    const LINEA_EXTRA = { 20: 'Mes (no nulas)', 21: 'Nº OC', 22: 'Proveedor' };
+    const LINEA_EXTRA = { 18: 'Cuenta contable (según factura)', 19: 'Descripción cuenta', 20: 'Mes (no nulas)', 21: 'Nº OC', 22: 'Proveedor', 34: 'Ítem presupuestario (según factura)', 35: 'Tipo de costo', 36: 'Mes del flujo de la factura' };
     let ro = 7;
     const hdr7 = wo.getRow(7);
     H7.forEach((t, i) => (hdr7.getCell(i + 1).value = t));
@@ -273,8 +273,13 @@
       Object.entries(LINEA_EXTRA).forEach(([c, t]) => (lh.getCell(Number(c)).value = t));
       lh.font = { bold: true };
       ro++;
+      const cfo = Core.cuentaOCSegunFactura(M, o);
       o.lineas.forEach((l) => {
         const lr = wo.getRow(ro);
+        lr.getCell(18).value = cfo.estado === 'Según factura' || cfo.estado === 'Varias' ? cfo.cuenta : cfo.txt;
+        lr.getCell(19).value = cfo.estado === 'Según factura' ? M.descCuenta[cfo.cuenta] || '' : null;
+        lr.getCell(34).value = cfo.estado === 'Según factura' || cfo.estado === 'Varias' ? cfo.item : null; lr.getCell(35).value = cfo.tipo || null;
+        lr.getCell(36).value = cfo.meses.map(mesLabel).join(' / ') || null;
         [l.l, l.cod, l.desc, l.um, l.cant, l.pu, l.neto, 0, 0, 0, 0, 0, 0, dmy(l.fEnt), l.neto].forEach((v, i) => (lr.getCell(i + 2).value = v));
         // Sub Total original se conserva cuando no hay descuentos; con descuentos, H = neto (Sub Total − descuentos) y N = descuento
         if (l.dsc) { lr.getCell(8).value = l.neto; lr.getCell(14).value = l.dsc; }
@@ -293,15 +298,17 @@
     wd.getCell('A1').font = { bold: true, size: 14 };
     wd.getCell('A2').value = 'Monto neto = Sub Total de la línea. OC nulas excluidas. Generado desde la página de control presupuestario.';
     const hd = wd.getRow(4);
-    ['Mes emisión', 'Nº OC', 'Proveedor', 'Producto', 'Descripción producto', 'Monto neto (Sub Total)', 'Estado de pago OC', 'Facturas asociadas'].forEach((t, i) => (hd.getCell(i + 1).value = t));
+    ['Mes emisión', 'Nº OC', 'Proveedor', 'Producto', 'Descripción producto', 'Monto neto (Sub Total)', 'Estado de pago OC', 'Facturas asociadas', 'Ítem presupuestario (según factura)', 'Cuenta contable (según factura)', 'Mes del flujo de la factura'].forEach((t, i) => (hd.getCell(i + (i < 8 ? 1 : 9)).value = t));
     ['Mes emisión', 'Nº OC emitidas', 'Nº productos (líneas)', 'Monto neto total'].forEach((t, i) => (hd.getCell(12 + i).value = t));
-    header(hd, 1, 8); header(hd, 12, 15);
+    header(hd, 1, 8); header(hd, 12, 15); header(hd, 17, 19);
     let rd = 5;
-    ocs.filter((o) => !o.nula).sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : Number(a.num) - Number(b.num))).forEach((o) => o.lineas.forEach((l) => {
+    ocs.filter((o) => !o.nula).sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : Number(a.num) - Number(b.num))).forEach((o) => { const cfo = Core.cuentaOCSegunFactura(M, o); o.lineas.forEach((l) => {
       const row = wd.getRow(rd++);
+      const okc = cfo.estado === 'Según factura' || cfo.estado === 'Varias';
+      [okc ? cfo.item : cfo.txt, okc ? cfo.cuenta : null, cfo.meses.map(mesLabel).join(' / ') || null].forEach((v, i) => (row.getCell(17 + i).value = v));
       [dateOf(o.mes), o.num, o.proveedor, l.cod, l.desc, l.neto, ESTADO_OC_X[o.estadoPago] || o.estadoPago, o.facts.map((a) => M.facts[a.fact] && M.facts[a.fact].folio).filter(Boolean).join(' / ') || 'Sin factura'].forEach((v, i) => (row.getCell(i + 1).value = v));
       row.getCell(1).numFmt = 'mmmm yyyy'; row.getCell(6).numFmt = FMT_NUM;
-    }));
+    }); });
     MES_COLS.forEach((ym, i) => {
       const row = wd.getRow(5 + i);
       row.getCell(12).value = dateOf(ym); row.getCell(12).numFmt = 'mmmm yyyy';
@@ -310,7 +317,7 @@
       row.getCell(15).value = { formula: `SUMIFS(${qs}!$H$1:$H$${NMAX},${qs}!$T$1:$T$${NMAX},L${5 + i})`, result: r0(sumMes[ym] || 0) };
       row.getCell(15).numFmt = FMT_NUM;
     });
-    [14, 8, 40, 14, 50, 16, 24, 24, 2, 2, 2, 16, 14, 14, 18].forEach((w, i) => (wd.getColumn(i + 1).width = w));
+    [14, 8, 40, 14, 50, 16, 24, 24, 2, 2, 2, 16, 14, 14, 18, 2, 40, 16, 16].forEach((w, i) => (wd.getColumn(i + 1).width = w));
     wd.views = [{ state: 'frozen', ySplit: 4 }];
 
     // ─────────── Libros de compras ───────────
