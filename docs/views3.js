@@ -80,7 +80,7 @@ V.flujo = () => {
     h('div', { class: 'card' }, h('h2', null, 'Estado de pago de las OC (neto, por mes de emisión)'), h('p', { class: 'sub' }, 'Cada OC cuenta una vez, según el pago de sus facturas. No pagada = neto OC − facturado. Los montos suman el total OC y los Nº suman las OC no anuladas.'),
       h('table', { class: 'data mini' }, h('thead', null, h('tr', null, h('th', null, 'Estado'), ms.map((m) => h('th', { class: 'num' }, Core.mesLabel(m))), ms.map((m) => h('th', { class: 'num' }, 'Nº ' + Core.mesNombre(m).slice(0, 3))))),
         h('tbody', null, estRows.map(([k, label]) => h('tr', null, h('td', null, label),
-          ms.map((m) => h('td', { class: 'num' }, fmt(montoEst(k, m)))),
+          ms.map((m) => h('td', { class: 'num click', title: 'Ver estas OC', onclick: () => { S.f.ordEst = label; S.f.ordMes = m; go('ordenes'); } }, fmt(montoEst(k, m)))),
           ms.map((m) => h('td', { class: 'num' }, fmt(ocsR.filter((o) => o.mes === m && o.estadoPago === k).length))))),
           h('tr', { class: 'tot' }, h('td', null, 'Total OC (sin anuladas)'), ms.map((m) => h('td', { class: 'num' }, fmt(ocsR.filter((o) => o.mes === m && !o.nula).reduce((t, o) => t + o.netoOC, 0)))), ms.map((m) => h('td', { class: 'num' }, fmt(ocsR.filter((o) => o.mes === m && !o.nula).length))))))),
     h('div', { class: 'card' }, h('h2', null, 'Flujo por ítem del presupuesto'),
@@ -215,8 +215,10 @@ V.ordenes = () => {
   const meses = [...new Set(Object.values(M.ocs).map((o) => o.mes))].sort();
   const est = S.f.ordEst || 'Todos';
   const mes = S.f.ordMes || '';
-  const rows = Object.values(M.ocs).filter((o) => (est === 'Todos' || o.estadoControl === est) && (!mes || o.mes === mes)).sort((a, b) => Number(a.num) - Number(b.num));
-  const estados = [...new Set(Object.values(M.ocs).map((o) => o.estadoControl))];
+  // mismo estado de pago que el bloque "Estado de pago de las OC" del flujo
+  const estPago = (o) => (o.estadoPago === 'Sin factura' ? 'No pagada (sin factura)' : o.estadoPago);
+  const rows = Object.values(M.ocs).filter((o) => (est === 'Todos' || estPago(o) === est) && (!mes || o.mes === mes)).sort((a, b) => Number(a.num) - Number(b.num));
+  const estados = ['Pagada contra factura', 'Parcialmente pagada contra factura', 'Pendiente de pago contra factura', 'No pagada (sin factura)', 'Anulada'];
   return h('section', null,
     titulo('Órdenes de compra', 'Como la hoja OC del Excel: cada OC con su neto, lo facturado contra ella, el saldo y su estado. Haga clic en una OC para ver sus líneas y facturas.'),
     tabla([
@@ -227,10 +229,11 @@ V.ordenes = () => {
       { t: 'Facturado', v: (o) => o.asignado, num: true, sum: true },
       { t: 'Saldo', v: (o) => (o.nula ? 0 : o.saldo), num: true, sum: true },
       { t: 'Facturas', v: (o) => o.facts.map((a) => (M.facts[a.fact] ? docTxt(M.facts[a.fact]) : a.fact)).join(', '), r: (o) => h('small', null, o.facts.map((a) => (M.facts[a.fact] ? docTxt(M.facts[a.fact]) : a.fact)).join(', ')) },
-      { t: 'Estado', v: (o) => o.estadoControl, r: (o) => badge(o.estadoControl) },
+      { t: 'Estado de pago', v: (o) => estPago(o), r: (o) => badge(estPago(o)) },
+      { t: 'Facturación', v: (o) => o.estadoFact, r: (o) => h('small', { class: 'mute' }, o.estadoFact) },
     ], rows, { id: 'ordenes', onRow: ocDialog, totales: true, pagina: 100, placeholder: 'Buscar Nº OC, proveedor o factura…',
       tools: [h('select', { 'aria-label': 'Mes de emisión', onchange: (e) => { S.f.ordMes = e.target.value; render(); } }, h('option', { value: '' }, 'Todos los meses'), meses.map((m) => h('option', { value: m, selected: m === mes }, Core.mesLabel(m)))),
-        h('select', { 'aria-label': 'Estado', onchange: (e) => { S.f.ordEst = e.target.value; render(); } }, ['Todos'].concat(estados).map((x) => h('option', { selected: x === est }, x))),
+        h('select', { 'aria-label': 'Estado de pago', onchange: (e) => { S.f.ordEst = e.target.value; render(); } }, ['Todos'].concat(estados).map((x) => h('option', { selected: x === est }, x))),
         S.puedeEditar ? h('button', { class: 'primary', onclick: () => ocManualDialog(null) }, '+ OC manual') : null] }));
 };
 

@@ -276,14 +276,17 @@ V.cruce = () => {
     tabs('cruce', [['sin', 'Sin orden de compra', sinOC.length], ['con', 'Con orden de compra', conOC.length]]),
     t === 'sin' ? vistaSinOC(M, sinOC, st) : vistaConOC(M, conOC, st));
 };
+/** Ítem presupuestario y tipo de costo según la cuenta que usted eligió para el documento (no los códigos de la OC). */
+function itemDoc(M, f) { return [...new Set(Core.partesFactura(M, f).map((p) => (p.cuenta === 'SIN CLASIFICAR' ? 'Sin clasificar' : p.item || (M.planPorCuenta[p.cuenta] || {}).item || 'Cuenta sin ítem')))].join(', '); }
+function tipoDoc2(M, f) { return [...new Set(Core.partesFactura(M, f).map((p) => p.tipo || (M.planPorCuenta[p.cuenta] || {}).tipo).filter(Boolean))].join(', '); }
 function vistaSinOC(M, docs, st) {
   const fil = S.f.sinocFil || 'todas';
   const rows = docs.filter((f) => fil === 'todas' || (fil === 'falta' ? !f.sinOC : f.sinOC));
   const cta = (f) => { const ps = Core.partesFactura(M, f); return [...new Set(ps.map((p) => p.cuenta))].join(', '); };
   const tipoCta = (f) => [...new Set(Core.partesFactura(M, f).map((p) => p.tipo).filter(Boolean))].join(', ');
   const req = (f) => (f.sinOC ? 'No (' + (f.esBH ? 'honorarios' : f.clase === 'Contratista' ? 'contratista' : 'regla del proveedor') + ')' : 'Sí: falta OC');
-  const COLS = [{ t: 'Fecha', tipo: 'fecha', w: 11 }, { t: 'Documento', w: 20 }, { t: 'Folio', w: 11 }, { t: 'RUT', w: 12 }, { t: 'Proveedor', w: 36 }, { t: 'Tipo proveedor', w: 13 }, { t: 'Neto', tipo: 'num', sum: true, w: 14 }, { t: 'Total', tipo: 'num', sum: true, w: 14 }, { t: 'Cuenta contable', w: 16 }, { t: 'Tipo de costo', w: 11 }, { t: 'Descripción', w: 40 }, { t: 'Mes del flujo', tipo: 'mes', w: 14 }, { t: '¿Requiere OC?', w: 22 }, { t: 'Estado pago', w: 18 }];
-  const arr = (f) => [f.fDoc, nombreDoc(f), f.folio, f.rut, f.razon, f.clase, f.netoDoc, f.totalDoc, cta(f), tipoCta(f), f.descripcion, f.repartida ? f.imputaciones.map((x) => Core.mesLabel(x.mes)).join(' / ') : f.mesImput, req(f), f.estadoPago];
+  const COLS = [{ t: 'Fecha', tipo: 'fecha', w: 11 }, { t: 'Documento', w: 20 }, { t: 'Folio', w: 11 }, { t: 'RUT', w: 12 }, { t: 'Proveedor', w: 36 }, { t: 'Tipo proveedor', w: 13 }, { t: 'Neto', tipo: 'num', sum: true, w: 14 }, { t: 'Total', tipo: 'num', sum: true, w: 14 }, { t: 'Ítem presupuestario', w: 30 }, { t: 'Tipo de costo', w: 11 }, { t: 'Descripción', w: 40 }, { t: 'Mes del flujo', tipo: 'mes', w: 14 }, { t: '¿Requiere OC?', w: 22 }, { t: 'Estado pago', w: 18 }];
+  const arr = (f) => [f.fDoc, nombreDoc(f), f.folio, f.rut, f.razon, f.clase, f.netoDoc, f.totalDoc, itemDoc(M, f), tipoCta(f), f.descripcion, f.repartida ? f.imputaciones.map((x) => Core.mesLabel(x.mes)).join(' / ') : f.mesImput, req(f), f.estadoPago];
   const sub = `Documentos del libro de compras y boletas sin orden de compra · mes del flujo ${txtRango(st)} · ${fil === 'falta' ? 'solo los que requieren OC' : fil === 'noreq' ? 'solo los que no requieren OC' : 'todos'}.`;
   const nombre = `facturas sin OC ${st.desde}${st.hasta !== st.desde ? ' a ' + st.hasta : ''}`;
   const neto = rows.reduce((t, f) => t + f.netoDoc, 0);
@@ -313,15 +316,15 @@ function vistaConOC(M, docs, st) {
   }));
   det.sort((a, b) => (a.o.mes < b.o.mes ? -1 : a.o.mes > b.o.mes ? 1 : (Number(a.o.num) || 0) - (Number(b.o.num) || 0) || a.l.l - b.l.l || (a.f.fDoc < b.f.fDoc ? -1 : 1)));
   const ocsDocs = new Set(docs.flatMap((f) => f.assocs.map((a) => a.oc)));
-  const COLS = [{ t: 'Mes emisión', tipo: 'mes', w: 13 }, { t: 'Nº OC', w: 9 }, { t: 'Proveedor', w: 36 }, { t: 'RUT', w: 12 }, { t: 'Producto', w: 14 }, { t: 'Descripción producto', w: 42 }, { t: 'Monto neto (Sub Total)', tipo: 'num', w: 15 }, { t: 'Cuenta contable', w: 13 }, { t: 'Descripción cuenta', w: 30 }, { t: 'Ítem presupuestario', w: 28 }, { t: 'Tipo de costo', w: 10 },
+  const COLS = [{ t: 'Mes emisión', tipo: 'mes', w: 13 }, { t: 'Nº OC', w: 9 }, { t: 'Proveedor', w: 36 }, { t: 'RUT', w: 12 }, { t: 'Producto', w: 14 }, { t: 'Descripción producto', w: 42 }, { t: 'Monto neto (Sub Total)', tipo: 'num', w: 15 }, { t: 'Ítem presupuestario', w: 30 }, { t: 'Tipo de costo', w: 10 },
     { t: 'Documento', w: 18 }, { t: 'Folio', w: 11 }, { t: 'Fecha docto', tipo: 'fecha', w: 11 }, { t: 'Descripción', w: 40 }, { t: 'Mes del flujo', tipo: 'mes', w: 13 }, { t: 'Neto facturado (línea)', tipo: 'num', sum: true, w: 16 }, { t: 'Estado pago', w: 18 }];
-  const arr = (x) => [x.o.mes, x.o.num, x.o.proveedor, x.o.rut, x.l.cod, x.l.desc, x.l.neto, x.l.cuenta || 'Código no está en tabla', x.l.descCuenta, x.l.item, x.l.tipo, nombreDoc(x.f), x.f.folio, x.f.fDoc, x.f.descripcion, x.f.repartida ? x.f.imputaciones[0].mes : x.f.mesImput, x.monto, x.f.estadoPago];
+  const arr = (x) => [x.o.mes, x.o.num, x.o.proveedor, x.o.rut, x.l.cod, x.l.desc, x.l.neto, itemDoc(M, x.f), tipoDoc2(M, x.f), nombreDoc(x.f), x.f.folio, x.f.fDoc, x.f.descripcion, x.f.repartida ? x.f.imputaciones[0].mes : x.f.mesImput, x.monto, x.f.estadoPago];
   const sub = `Formato "Detalle OC por Mes": una fila por línea de OC (código de producto) y documento. Neto facturado repartido según el neto de cada línea · mes del flujo ${txtRango(st)}.`;
   const nombre = `facturas con OC detalle productos ${st.desde}${st.hasta !== st.desde ? ' a ' + st.hasta : ''}`;
   const neto = docs.reduce((t, f) => t + f.asignado, 0);
   return h('div', null,
     h('div', { class: 'kpis' }, kpi('Documentos con OC', String(docs.length)), kpi('OC', String(ocsDocs.size)), kpi('Neto asignado a OC', fmt(neto)), kpi('Líneas de producto', String(det.length))),
-    botonesDescarga(() => bajarExcel(nombre, 'Detalle OC por Mes', 'Detalle de OC con facturas y códigos de producto', sub, COLS, det.map(arr)), () => bajarPDF(nombre, 'Detalle de OC con facturas y códigos de producto', sub, COLS.filter((c, i) => ![3, 8, 9].includes(i)), det.map((x) => arr(x).filter((v, i) => ![3, 8, 9].includes(i))))),
+    botonesDescarga(() => bajarExcel(nombre, 'Detalle OC por Mes', 'Detalle de OC con facturas y códigos de producto', sub, COLS, det.map(arr)), () => bajarPDF(nombre, 'Detalle de OC con facturas y códigos de producto', sub, COLS.filter((c, i) => i !== 3), det.map((x) => arr(x).filter((v, i) => i !== 3)))),
     tabla([
       { t: 'Fecha', v: (f) => f.fDoc, r: (f) => h('span', { class: 'nw' }, fdate(f.fDoc)) },
       { t: 'Documento', v: (f) => docTxt(f), r: (f) => h('span', null, docTxt(f), anulTxt(f)) },
