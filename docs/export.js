@@ -623,6 +623,20 @@
       nota(ws, 'Incluye facturas (con y sin orden de compra), boletas de honorarios y de terceros por su monto líquido y gastos ingresados manualmente, en el ítem y el mes que les corresponden.', N);
     }
 
+    // ── 2b. Gastos en proceso de clasificación ──
+    {
+      const ws = nueva('En clasificación', 'Gastos en proceso de clasificación', [13, 36, 24, 12, 48, 15, 20]);
+      encabezado(ws, ['Mes', 'Proveedor', 'Documento', 'Nº OC', 'Descripción', 'Neto', 'Estado de pago'], 6);
+      const enCla = (f) => Core.partesFactura(M, f).filter((p) => p.cuenta === 'SIN CLASIFICAR' || !(p.tipo || (M.planPorCuenta[p.cuenta] || {}).tipo) || !/^(Fijo|Variable)$/.test(p.tipo || (M.planPorCuenta[p.cuenta] || {}).tipo));
+      const monto = (f) => { const ps = enCla(f); const k = f.netoDoc ? ps.reduce((t, p) => t + p.monto, 0) / f.netoDoc : 0; return montoRango(f) * k; };
+      const fs = docsRango.filter((f) => enCla(f).length && Math.abs(monto(f)) > 0.5).sort((a, b) => (a.mesImput < b.mesImput ? -1 : a.mesImput > b.mesImput ? 1 : a.razon < b.razon ? -1 : 1));
+      fs.forEach((f) => fila(ws, [mesesDe(f), f.razon, docTxt(f), f.assocs.map((a) => a.oc).join(', ') || '–', descDoc(f), r0(monto(f)), f.estadoPago], { numDesde: 6 }));
+      fila(ws, ['TOTAL', fs.length + ' documentos', '', '', '', r0(fs.reduce((t, f) => t + monto(f), 0)), ''], { numDesde: 6, estilo: 'gran' });
+      ws.__r++;
+      nota(ws, 'Gastos ya recibidos y considerados en el total del período, cuya asignación a un ítem del presupuesto se está completando. Corresponde a la fila "Otros gastos en proceso de clasificación" del Resumen y del Flujo presupuestario.', 7);
+      ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: 7 } };
+    }
+
     // ── 3. Compras con OC ──
     {
       const ws = nueva('Compras con OC', 'Facturas con orden de compra', [13, 36, 24, 10, 32, 44, 15, 20]);
