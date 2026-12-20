@@ -602,10 +602,9 @@
 
     // ── 2. Flujo presupuestario ──
     {
-      const ws = nueva('Flujo presupuestario', 'Flujo presupuestario por ítem y mes', [11, 46, 13].concat(meses.map(() => 14), [16, 44]));
-      const N = 3 + meses.length + 2;
-      ws.__explCol = N;
-      encabezado(ws, ['Tipo de costo', 'Ítem presupuestario', 'Cuenta'].concat(colsMes, ['Descripción']), 4);
+      const ws = nueva('Flujo presupuestario', 'Flujo presupuestario por ítem y mes', [11, 46, 13].concat(meses.map(() => 14), [16]));
+      const N = 3 + meses.length + 1;
+      encabezado(ws, ['Tipo de costo', 'Ítem presupuestario', 'Cuenta'].concat(colsMes), 4);
       const grupos = {};
       cp.rows.forEach((x) => { let tg = tipoGrupo(x); if (tg === 'Sin tipo' || tg === 'Sin clasificar') tg = 'Otros'; const k = tg + '|' + x.item + '|' + x.cuenta; (grupos[k] = grupos[k] || { tg, item: x.cuenta === 'SIN CLASIFICAR' ? 'Gastos en proceso de clasificación' : x.item, cuenta: x.cuenta === 'SIN CLASIFICAR' ? '' : x.cuenta, desc: x.cuenta === 'SIN CLASIFICAR' ? 'Gastos ya recibidos cuya asignación a un ítem del presupuesto se está completando.' : M.descCuenta[x.cuenta] || x.descCuenta || '', m: {} }); grupos[k].m[x.mes] = (grupos[k].m[x.mes] || 0) + x.gasto; });
       const ordenP = (g) => { const p = M.plan.find((x) => x.item === g.item && x.cuenta === g.cuenta) || M.planPorCuenta[g.cuenta]; return p ? p.orden : 99999; };
@@ -613,7 +612,7 @@
       [['Fijo', 'Total costos fijos'], ['Variable', 'Total costos variables'], ['Otros', 'Total otros gastos en proceso de clasificación']].forEach(([tg, lbl]) => {
         const sel = Object.values(grupos).filter((g) => g.tg === tg && meses.some((ym) => Math.abs(g.m[ym] || 0) > 0.5)).sort((a, b) => ordenP(a) - ordenP(b) || (a.item < b.item ? -1 : 1));
         if (!sel.length) return;
-        sel.forEach((g) => fila(ws, [tg === 'Otros' ? 'Otros' : tg, g.item, g.cuenta].concat(porMes((ym) => g.m[ym] || 0)), { numDesde: 4, expl: g.desc }));
+        sel.forEach((g) => fila(ws, [tg === 'Otros' ? 'Otros' : tg, g.item, g.cuenta].concat(porMes((ym) => g.m[ym] || 0)), { numDesde: 4 }));
         const t = porMes((ym) => sel.reduce((s, g) => s + (g.m[ym] || 0), 0));
         totales.push(t);
         fila(ws, ['', lbl, ''].concat(t), { numDesde: 4, estilo: 'total' });
