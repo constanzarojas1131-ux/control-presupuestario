@@ -55,7 +55,7 @@
     const nombreLC = (ym) => 'LC ' + Core.mesNombre(ym) + (libros.some((x) => x.slice(0, 4) !== ym.slice(0, 4)) || ym.slice(0, 4) !== String(anio) ? ' ' + ym.slice(0, 4) : '') + ' ';
 
     // ─────────── FLUJO ORDENES DE COMPRA ───────────
-    const wf = wb.addWorksheet('FLUJO ORDENES DE COMPRA ', { views: [{ state: 'frozen', xSplit: 4, ySplit: 18 }] });
+    const wf = wb.addWorksheet('FLUJO ORDENES DE COMPRA ');
     // OC 2026 se escribe después, pero las fórmulas la referencian por nombre.
     const NMAX = Math.max(5000, ocs.reduce((t, o) => t + o.lineas.length + 4, 10) + 500);
     const E = 5; // primera columna de meses
@@ -179,7 +179,7 @@
 
     // ─────────── FLUJO PRESUPUESTARIO (igual que la página: facturas y boletas por mes del flujo + saldo OC + ingreso manual) ───────────
     {
-      const wp2 = wb.addWorksheet('FLUJO PRESUPUESTARIO', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }] });
+      const wp2 = wb.addWorksheet('FLUJO PRESUPUESTARIO');
       wp2.getCell('A1').value = 'FLUJO PRESUPUESTARIO (montos netos, mes del flujo)'; wp2.getCell('A1').font = { bold: true, size: 14, color: { argb: AZUL } };
       wp2.getCell('A2').value = 'Gasto del mes = cada factura y boleta en la cuenta y el mes del flujo elegidos (pagadas o no) + ingresos manuales. Igual que "Flujo presupuestario" de la página.';
       const cp = Core.controlPresupuestario(M, { desde, hasta });
@@ -318,14 +318,13 @@
       row.getCell(15).numFmt = FMT_NUM;
     });
     [14, 8, 40, 14, 50, 16, 24, 24, 2, 2, 2, 16, 14, 14, 18, 2, 40, 16, 16].forEach((w, i) => (wd.getColumn(i + 1).width = w));
-    wd.views = [{ state: 'frozen', ySplit: 4 }];
 
     // ─────────── Libros de compras ───────────
     const LC_HDR = ['Nro', 'Tipo Doc', 'Tipo Compra', 'RUT Proveedor', 'Razon Social', 'Folio', 'Fecha Docto', 'Fecha Recepcion', 'Fecha Acuse', 'Monto Exento', 'Monto Neto', 'Monto IVA Recuperable', 'Monto Iva No Recuperable', 'Codigo IVA No Rec.', 'Monto Total',
       'Nº OC asignada', 'OC candidatas (exactas)', 'Estado Pago (manual / provisorio)', 'Nº OC manual', 'Estado en hoja PAGOS', 'Monto pagado', 'Saldo por pagar', 'Estado pago final', 'Tipo de cruce OC', 'Mes emisión OC',
       'Mes imputación presupuestaria', 'Cuenta contable', 'Ítem presupuestario', 'Tipo de costo', 'Neto asignado a OC', 'Neto sin OC', 'En flujo presupuestario', 'Fecha de pago', 'Tipo proveedor', 'Descripción', 'Observaciones'];
     libros.forEach((ym) => {
-      const ws = wb.addWorksheet(nombreLC(ym), { views: [{ state: 'frozen', ySplit: 1, xSplit: 6 }] });
+      const ws = wb.addWorksheet(nombreLC(ym));
       const h = ws.getRow(1);
       LC_HDR.forEach((t, i) => (h.getCell(i + 1).value = t));
       h.font = { bold: true };
@@ -360,7 +359,7 @@
     });
 
     // ─────────── Equivalencias ───────────
-    const we = wb.addWorksheet('Equivalencias', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const we = wb.addWorksheet('Equivalencias');
     ['CodAux', 'NomAux', 'Rut', 'Rut sin punto ni guion', 'Proveedor (hoja oc)', 'RUT asignado', 'Razón social en libros', 'Similitud (cálculo inicial)', 'Estado', 'Cod aux asignado', 'Fuente', 'Observaciones'].forEach((t, i) => (we.getCell(1, i + 1).value = t));
     header(we.getRow(1), 5, 12); we.getCell(1, 1).font = we.getCell(1, 2).font = we.getCell(1, 3).font = we.getCell(1, 4).font = { bold: true };
     we.getCell('N1').value = 'El RUT de cada proveedor de OC se toma de la equivalencia confirmada en la página y, si no existe, del maestro de auxiliares Softland (NomAux → Rut). Las correcciones se hacen en la página (Proveedores y auxiliares) y quedan en el historial.';
@@ -378,7 +377,7 @@
     [10, 40, 13, 12, 44, 13, 40, 10, 14, 10, 30, 50].forEach((w, i) => (we.getColumn(i + 1).width = w));
 
     // ─────────── PAGOS ───────────
-    const wpg = wb.addWorksheet('PAGOS ', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const wpg = wb.addWorksheet('PAGOS ');
     ['Proveedor', 'RUT', 'Tipo', 'Folio', 'Fecha doc.', 'Vencimiento', 'Semana', 'Total', 'Pagado', 'NC aplicada', 'Saldo', 'Estado', 'Vencida', 'Días', 'Libro de Compras', 'Nº OC asociada', 'Estado (clasificado)'].forEach((t, i) => (wpg.getCell(1, i + 1).value = t));
     ['Resumen por estado', 'Nº docs', 'Total', 'Pagado', 'Saldo'].forEach((t, i) => (wpg.getCell(1, 19 + i).value = t));
     wpg.getRow(1).font = { bold: true };
@@ -409,7 +408,7 @@
 
     // ─────────── BOLETAS DE HONORARIOS ───────────
     const bhs = Object.values(M.facts).filter((f) => f.esBH && (f.imputaciones.some((x) => enRango(x.mes)) || enRango(f.periodo))).sort((a, b) => (a.periodo < b.periodo ? -1 : a.periodo > b.periodo ? 1 : a.rut < b.rut ? -1 : 1));
-    const wb2 = wb.addWorksheet('BOLETAS HONORARIOS Y TERCEROS', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const wb2 = wb.addWorksheet('BOLETAS HONORARIOS Y TERCEROS');
     ['RUT Proveedor', 'Razon Social', 'Folio', 'Fecha', 'Descripción', 'Monto bruto', 'Retención', 'Líquido', 'Mes del flujo', 'Monto al flujo (líquido)', 'Tipo de costo', 'Ítem', 'Cuenta', 'Nº OC', 'Estado pago', 'En flujo', 'Observaciones', 'Tipo de boleta'].forEach((t, i) => (wb2.getCell(1, i + 1).value = t));
     header(wb2.getRow(1), 1, 18);
     let rb = 2;
@@ -428,7 +427,7 @@
     [13, 36, 8, 11, 50, 13, 12, 12, 11, 15, 9, 40, 13, 9, 18, 10, 40, 20].forEach((w, i) => (wb2.getColumn(i + 1).width = w));
 
     // ─────────── GASTOS MANUALES ───────────
-    const wm = wb.addWorksheet('GASTOS MANUALES', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const wm = wb.addWorksheet('GASTOS MANUALES');
     ['Mes', 'Tipo de costo', 'Ítem presupuestario', 'Cuenta', 'Descripción', 'Monto neto', 'Pagado', 'Respaldo', 'Ingresado por', 'Fecha ingreso'].forEach((t, i) => (wm.getCell(1, i + 1).value = t));
     header(wm.getRow(1), 1, 10);
     const mans = (M.manuales || []).filter((g) => enRango(g.mes)).sort((a, b) => (a.mes < b.mes ? -1 : 1));
@@ -441,7 +440,7 @@
     [11, 10, 44, 13, 40, 14, 14, 30, 18, 12].forEach((w, i) => (wm.getColumn(i + 1).width = w));
 
     // ─────────── CONTROL PRESUPUESTARIO ───────────
-    const wk = wb.addWorksheet('CONTROL PRESUPUESTARIO', { views: [{ state: 'frozen', ySplit: 4 }] });
+    const wk = wb.addWorksheet('CONTROL PRESUPUESTARIO');
     wk.getCell('A1').value = 'Control presupuestario: gasto del flujo (facturas, boletas y manuales) y pagado';
     wk.getCell('A1').font = { bold: true, size: 14, color: { argb: AZUL } };
     wk.getCell('A2').value = 'Igual que el flujo de la página: cada factura y boleta en la cuenta y el mes del flujo elegidos (boletas por monto líquido), más ingresos manuales. Montos netos; IVA y total aparte. Bancos y documentos anulados (factura y su NC) excluidos; las NC parciales restan. El saldo de OC sin factura va aparte en la hoja FLUJO ORDENES DE COMPRA (no tiene cuenta, porque no se usan los códigos de producto).';
@@ -476,7 +475,7 @@
 
     // ─────────── Historial ───────────
     if (opts.log && opts.log.length) {
-      const wl = wb.addWorksheet('Historial de cambios', { views: [{ state: 'frozen', ySplit: 1 }] });
+      const wl = wb.addWorksheet('Historial de cambios');
       ['Fecha', 'Usuario', 'Módulo', 'Acción', 'Documento / clave', 'Antes', 'Después'].forEach((t, i) => (wl.getCell(1, i + 1).value = t));
       header(wl.getRow(1), 1, 7);
       opts.log.forEach((e, i) => { [e.t, e.u || '', e.mod || '', e.acc || '', e.clave || '', e.antes || '', e.despues || ''].forEach((v, j) => (wl.getCell(i + 2, j + 1).value = typeof v === 'string' ? v : JSON.stringify(v))); });
@@ -485,7 +484,184 @@
     return wb;
   }
 
-  const api = { construirInforme, fmtRut };
+  /**
+   * Informe para gerencia: pocas hojas, ordenadas, sin paneles fijos, listo para imprimir.
+   * Mismos datos y criterios que la página (flujo por cuenta y mes elegidos, boletas por líquido, anuladas y bancos fuera).
+   */
+  function construirInformeGerencia(ExcelJS, M, opts) {
+    const desde = opts.desde, hasta = opts.hasta;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Control presupuestario – Provagro Pack SpA'; wb.created = new Date();
+    const FONT = 'Calibri';
+    const OSC = 'FF1F3864', MED = 'FFD9E1F2', SUAVE = 'FFF2F2F2', BORDE = 'FFBFBFBF';
+    const NUM = '#,##0;(#,##0);"–"';
+    const thin = { style: 'thin', color: { argb: BORDE } };
+    const meses = [];
+    for (let y = Number(desde.slice(0, 4)), m = Number(desde.slice(5, 7)); y * 100 + m <= Number(hasta.slice(0, 4)) * 100 + Number(hasta.slice(5, 7)); m === 12 ? (y++, m = 1) : m++) meses.push(y + '-' + String(m).padStart(2, '0'));
+    const mesCorto = (ym) => Core.mesNombre(ym).charAt(0) + Core.mesNombre(ym).slice(1, 3).toLowerCase() + ' ' + ym.slice(0, 4);
+    const periodoTxt = mesLabel(desde) + (hasta !== desde ? ' a ' + mesLabel(hasta) : '');
+    const hoy = new Date(); const hoyTxt = String(hoy.getDate()).padStart(2, '0') + '-' + String(hoy.getMonth() + 1).padStart(2, '0') + '-' + hoy.getFullYear();
+    const docTxt = (f) => (f.esBH ? (f.tipo === 'BTE' ? 'Boleta de terceros' : 'Boleta de honorarios') : f.sg < 0 ? 'Nota de crédito' : (TIPOS_DOC[f.tipo] || 'Documento')) + ' ' + f.folio;
+    const itemDe = (f) => [...new Set(Core.partesFactura(M, f).map((p) => (p.cuenta === 'SIN CLASIFICAR' ? 'En proceso de clasificación' : p.item || (M.planPorCuenta[p.cuenta] || {}).item || p.cuenta)))].join(' / ');
+    const descOC = (o) => { const ds = [...new Set((o.lineas || []).map((l) => (l.desc || '').trim()).filter(Boolean))]; return ds.slice(0, 3).join('; ') + (ds.length > 3 ? ' y otros' : ''); };
+    const descDoc = (f) => f.descripcion || (f.assocs.length ? f.assocs.map((a) => (M.ocs[a.oc] ? descOC(M.ocs[a.oc]) : '')).filter(Boolean).join('; ') : '') || '';
+    const tipoDe = (f) => [...new Set(Core.partesFactura(M, f).map((p) => p.tipo || (M.planPorCuenta[p.cuenta] || {}).tipo).filter(Boolean))].join(' / ');
+
+    const nueva = (nombre, titulo, anchos) => {
+      const ws = wb.addWorksheet(nombre, { properties: { defaultRowHeight: 16 }, views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } } });
+      ws.headerFooter.oddFooter = '&L' + 'Provagro Pack SpA – Control presupuestario' + '&RPágina &P de &N';
+      anchos.forEach((w, i) => (ws.getColumn(i + 1).width = w));
+      ws.getCell('A1').value = 'PROVAGRO PACK SpA'; ws.getCell('A1').font = { name: FONT, size: 10, bold: true, color: { argb: 'FF7F7F7F' } };
+      ws.getCell('A2').value = titulo; ws.getCell('A2').font = { name: FONT, size: 16, bold: true, color: { argb: OSC } };
+      ws.getCell('A3').value = 'Período: ' + periodoTxt + '   ·   Montos netos en pesos chilenos   ·   Generado el ' + hoyTxt;
+      ws.getCell('A3').font = { name: FONT, size: 10, italic: true, color: { argb: 'FF595959' } };
+      ws.__r = 5;
+      return ws;
+    };
+    const seccion = (ws, txt, nCols) => {
+      const r = ws.__r;
+      ws.getCell(r, 1).value = txt; ws.getCell(r, 1).font = { name: FONT, size: 12, bold: true, color: { argb: OSC } };
+      for (let c = 1; c <= nCols; c++) ws.getCell(r, c).border = { bottom: { style: 'medium', color: { argb: OSC } } };
+      ws.__r = r + 2;
+    };
+    const encabezado = (ws, cols, numDesde) => {
+      const row = ws.getRow(ws.__r);
+      cols.forEach((t, i) => { const c = row.getCell(i + 1); c.value = t; c.font = { name: FONT, bold: true, color: { argb: 'FFFFFFFF' }, size: 10 }; c.fill = fill(OSC); c.alignment = { vertical: 'middle', horizontal: i + 1 >= numDesde && t !== 'Qué significa' ? 'right' : 'left', wrapText: true, indent: t === 'Qué significa' ? 1 : 0 }; c.border = { top: thin, bottom: thin, left: thin, right: thin }; });
+      row.height = 30; ws.__r++;
+    };
+    const fila = (ws, vals, { numDesde = 99, estilo = '', fmtCols = {}, expl } = {}) => {
+      const row = ws.getRow(ws.__r++);
+      if (expl !== undefined) { const c = row.getCell(ws.__explCol || vals.length + 1); c.value = expl || null; c.font = { name: FONT, size: 9, italic: true, color: { argb: 'FF595959' } }; c.alignment = { wrapText: true, vertical: 'middle', indent: 1 }; c.border = { bottom: thin }; if (expl) row.height = Math.max(16, Math.ceil(expl.length / 70) * 13); }
+      vals.forEach((v, i) => {
+        const c = row.getCell(i + 1); c.value = v === undefined ? null : v;
+        c.font = { name: FONT, size: 10, bold: estilo === 'total' || estilo === 'sub' || estilo === 'gran', color: estilo === 'gran' ? { argb: 'FFFFFFFF' } : estilo === 'nota' ? { argb: 'FF595959' } : undefined, italic: estilo === 'nota' };
+        c.border = estilo === 'gran' || estilo === 'total' ? { top: { style: 'thin', color: { argb: 'FF000000' } }, bottom: { style: 'thin', color: { argb: 'FF000000' } } } : { bottom: thin };
+        if (estilo === 'gran') c.fill = fill(OSC); else if (estilo === 'total') c.fill = fill(MED); else if (estilo === 'sub') c.fill = fill(SUAVE);
+        if (fmtCols[i + 1]) c.numFmt = fmtCols[i + 1];
+        else if (i + 1 >= numDesde && typeof v === 'number') c.numFmt = NUM;
+        c.alignment = { vertical: 'middle', horizontal: i + 1 >= numDesde ? 'right' : 'left', wrapText: i + 1 < numDesde };
+      });
+      return row;
+    };
+    const nota = (ws, txt, nCols) => { const r = ws.__r++; ws.getCell(r, 1).value = txt; ws.getCell(r, 1).font = { name: FONT, size: 9, italic: true, color: { argb: 'FF595959' } }; ws.mergeCells(r, 1, r, nCols); ws.getCell(r, 1).alignment = { wrapText: true, vertical: 'top' }; ws.getRow(r).height = Math.max(16, Math.ceil(txt.length / (nCols * 14)) * 14); };
+
+    // datos (los mismos de la página)
+    const cp = Core.controlPresupuestario(M, { desde, hasta });
+    const EPO = Core.estadoPagoOC(M, meses);
+    const sum = (fn, ym) => cp.rows.filter((x) => (!ym || x.mes === ym)).reduce((t, x) => t + fn(x), 0);
+    const tipoGrupo = (x) => (x.cuenta === 'SIN CLASIFICAR' ? 'Sin clasificar' : x.tipo === 'Fijo' ? 'Fijo' : x.tipo === 'Variable' ? 'Variable' : 'Sin tipo');
+    const docsRango = Object.values(M.facts).filter((f) => f.enFlujo && f.imputaciones.some((x) => x.mes >= desde && x.mes <= hasta));
+    const montoRango = (f) => f.imputaciones.filter((x) => x.mes >= desde && x.mes <= hasta).reduce((t, x) => t + x.monto, 0);
+    const mesesDe = (f) => f.imputaciones.filter((x) => x.mes >= desde && x.mes <= hasta).map((x) => mesLabel(x.mes)).join(' / ');
+    const nC = meses.length + 2;
+    const colsMes = meses.map(mesCorto).concat(['Total período']);
+    const porMes = (fn) => meses.map((ym) => r0(fn(ym))).concat([r0(meses.reduce((t, ym) => t + fn(ym), 0))]);
+
+    // ── 1. Resumen ──
+    {
+      const ws = nueva('Resumen', 'Resumen del control presupuestario', [44].concat(meses.map(() => 15), [17, 62]));
+      const X = (t) => ({ numDesde: 2, expl: t });
+      ws.__explCol = nC + 1;
+
+      seccion(ws, '1. Gasto del período por mes', nC + 1);
+      encabezado(ws, ['Concepto'].concat(colsMes, ['Qué significa']), 2);
+      const g = (k) => (ym) => sum((x) => (tipoGrupo(x) === k ? x.gasto : 0), ym);
+      fila(ws, ['Costos fijos'].concat(porMes(g('Fijo'))), X('Gastos que se repiten todos los meses independiente del nivel de operación (servicios básicos, asesorías, arriendos, seguros, etc.).'));
+      fila(ws, ['Costos variables'].concat(porMes(g('Variable'))), X('Gastos que dependen del nivel de operación de la temporada (insumos, fletes, mano de obra contratista, etc.).'));
+      const otros = (ym) => g('Sin tipo')(ym) + g('Sin clasificar')(ym);
+      if (meses.some((ym) => Math.abs(otros(ym)) > 0.5)) fila(ws, ['Otros gastos en proceso de clasificación'].concat(porMes(otros)), X('Gastos ya recibidos y considerados en el total, cuya asignación a un ítem del presupuesto se está completando.'));
+      fila(ws, ['TOTAL GASTO DEL PERÍODO'].concat(porMes((ym) => sum((x) => x.gasto, ym))), { numDesde: 2, estilo: 'gran', expl: 'Suma de todos los documentos recibidos en el mes del flujo, estén pagados o no.' });
+      ws.__r++;
+      fila(ws, ['Composición del gasto'].concat(colsMes.map(() => null)), { estilo: 'sub', expl: 'El mismo total, separado según su origen.' });
+      fila(ws, ['Facturas con orden de compra'].concat(porMes((ym) => sum((x) => x.factConOC, ym))), X('Compras autorizadas previamente con una OC emitida en Softland.'));
+      fila(ws, ['Facturas sin orden de compra'].concat(porMes((ym) => sum((x) => x.factSinOC - x.bh, ym))), X('Gastos que por su naturaleza se facturan sin OC: servicios básicos, combustible, peajes, contratistas y otros servicios (detalle en la hoja "Compras sin OC").'));
+      fila(ws, ['Boletas de honorarios y de terceros (líquido)'].concat(porMes((ym) => sum((x) => x.bh, ym))), X('Monto líquido pagado al prestador. La retención de impuesto no se incluye.'));
+      fila(ws, ['Gastos ingresados manualmente'].concat(porMes((ym) => sum((x) => x.manual, ym))), X('Gastos sin documento tributario (por ejemplo remuneraciones), ingresados en la página con su respaldo.'));
+      ws.__r++;
+      fila(ws, ['Situación de pago'].concat(colsMes.map(() => null)), { estilo: 'sub', expl: 'El mismo total, según si ya se pagó.' });
+      fila(ws, ['Pagado'].concat(porMes((ym) => sum((x) => x.pagadoNeto, ym))), X('Según la hoja de pagos (CxP). Montos netos, sin IVA.'));
+      fila(ws, ['Por pagar'].concat(porMes((ym) => sum((x) => x.porPagarNeto, ym))), X('Documentos recibidos que aún no se pagan (o se pagaron en parte). Montos netos, sin IVA.'));
+      ws.__r++;
+
+      seccion(ws, '2. Compras con orden de compra: estado de pago', nC + 1);
+      encabezado(ws, ['Estado'].concat(colsMes, ['Qué significa']), 2);
+      const EXP = { pagada: 'Facturas con OC ya pagadas completamente.', parcial: 'Facturas con OC con un abono, pero con saldo pendiente.', pendiente: 'Facturas con OC recibidas y aún no pagadas.' };
+      EPO.estados.filter(([k]) => meses.some((ym) => Math.abs(EPO.get(k, ym).monto) > 0.5)).forEach(([k, label]) => fila(ws, [label].concat(porMes((ym) => EPO.get(k, ym).monto)), X(EXP[k])));
+      fila(ws, ['TOTAL FACTURAS CON OC'].concat(porMes((ym) => EPO.estados.reduce((t, [k]) => t + EPO.get(k, ym).monto, 0))), { numDesde: 2, estilo: 'total', expl: 'Igual a "Facturas con orden de compra" del punto 1.' });
+      ws.__r++;
+      fila(ws, ['Saldo de OC emitidas aún sin factura'].concat(porMes((ym) => EPO.get('sinfact', ym).monto)), X('Compromiso de compra: OC emitidas cuya factura aún no llega (por mes de emisión de la OC). Todavía no es gasto y no está sumado en el total del período.'));
+      ws.__r++;
+
+      seccion(ws, 'Criterios', nC + 1);
+      ['Cada documento se registra en el ítem presupuestario y el mes que le corresponden.',
+        'Boletas de honorarios y de terceros: se considera el monto líquido (lo pagado).',
+        'Las notas de crédito se descuentan del gasto; los documentos anulados no se consideran.',
+        'Los cargos bancarios no forman parte de este flujo.',
+        'Estado de pago según la hoja de pagos (CxP) cargada en la página.'].forEach((t) => nota(ws, '•  ' + t, nC));
+    }
+
+    // ── 2. Flujo presupuestario ──
+    {
+      const ws = nueva('Flujo presupuestario', 'Flujo presupuestario por ítem y mes', [11, 46, 13].concat(meses.map(() => 14), [16, 44]));
+      const N = 3 + meses.length + 2;
+      ws.__explCol = N;
+      encabezado(ws, ['Tipo de costo', 'Ítem presupuestario', 'Cuenta'].concat(colsMes, ['Descripción']), 4);
+      const grupos = {};
+      cp.rows.forEach((x) => { let tg = tipoGrupo(x); if (tg === 'Sin tipo' || tg === 'Sin clasificar') tg = 'Otros'; const k = tg + '|' + x.item + '|' + x.cuenta; (grupos[k] = grupos[k] || { tg, item: x.cuenta === 'SIN CLASIFICAR' ? 'Gastos en proceso de clasificación' : x.item, cuenta: x.cuenta === 'SIN CLASIFICAR' ? '' : x.cuenta, desc: x.cuenta === 'SIN CLASIFICAR' ? 'Gastos ya recibidos cuya asignación a un ítem del presupuesto se está completando.' : M.descCuenta[x.cuenta] || x.descCuenta || '', m: {} }); grupos[k].m[x.mes] = (grupos[k].m[x.mes] || 0) + x.gasto; });
+      const ordenP = (g) => { const p = M.plan.find((x) => x.item === g.item && x.cuenta === g.cuenta) || M.planPorCuenta[g.cuenta]; return p ? p.orden : 99999; };
+      const totales = [];
+      [['Fijo', 'Total costos fijos'], ['Variable', 'Total costos variables'], ['Otros', 'Total otros gastos en proceso de clasificación']].forEach(([tg, lbl]) => {
+        const sel = Object.values(grupos).filter((g) => g.tg === tg && meses.some((ym) => Math.abs(g.m[ym] || 0) > 0.5)).sort((a, b) => ordenP(a) - ordenP(b) || (a.item < b.item ? -1 : 1));
+        if (!sel.length) return;
+        sel.forEach((g) => fila(ws, [tg === 'Otros' ? 'Otros' : tg, g.item, g.cuenta].concat(porMes((ym) => g.m[ym] || 0)), { numDesde: 4, expl: g.desc }));
+        const t = porMes((ym) => sel.reduce((s, g) => s + (g.m[ym] || 0), 0));
+        totales.push(t);
+        fila(ws, ['', lbl, ''].concat(t), { numDesde: 4, estilo: 'total' });
+        ws.__r++;
+      });
+      fila(ws, ['', 'TOTAL GENERAL', ''].concat(totales.length ? totales[0].map((_, i) => totales.reduce((s, t) => s + t[i], 0)) : colsMes.map(() => 0)), { numDesde: 4, estilo: 'gran' });
+      ws.__r++;
+      nota(ws, 'Incluye facturas (con y sin orden de compra), boletas de honorarios y de terceros por su monto líquido y gastos ingresados manualmente, en el ítem y el mes que les corresponden.', N);
+    }
+
+    // ── 3. Compras con OC ──
+    {
+      const ws = nueva('Compras con OC', 'Facturas con orden de compra', [13, 36, 24, 10, 32, 44, 15, 20]);
+      encabezado(ws, ['Mes', 'Proveedor', 'Documento', 'Nº OC', 'Ítem presupuestario', 'Descripción', 'Neto', 'Estado de pago'], 7);
+      const fs = docsRango.filter((f) => f.assocs.length).sort((a, b) => (a.mesImput < b.mesImput ? -1 : a.mesImput > b.mesImput ? 1 : a.razon < b.razon ? -1 : 1));
+      fs.forEach((f) => fila(ws, [mesesDe(f), f.razon, docTxt(f), f.assocs.map((a) => a.oc).join(', '), itemDe(f), descDoc(f), r0(montoRango(f)), f.estadoPago], { numDesde: 7 }));
+      fila(ws, ['TOTAL', fs.length + ' documentos', '', '', '', '', r0(fs.reduce((t, f) => t + montoRango(f), 0)), ''], { numDesde: 7, estilo: 'gran' });
+      ws.__r++;
+      nota(ws, 'Compras autorizadas previamente con una orden de compra. Neto sin IVA, en el mes que corresponde al gasto. Descripción: la registrada para el documento o, si no tiene, los productos de su orden de compra.', 8);
+      ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: 8 } };
+    }
+
+    // ── 4. Compras sin OC ──
+    {
+      const ws = nueva('Compras sin OC', 'Documentos sin orden de compra', [13, 38, 26, 32, 44, 15, 20]);
+      encabezado(ws, ['Mes', 'Proveedor', 'Documento', 'Ítem presupuestario', 'Descripción', 'Neto', 'Estado de pago'], 6);
+      const fs = docsRango.filter((f) => !f.assocs.length).sort((a, b) => (a.mesImput < b.mesImput ? -1 : a.mesImput > b.mesImput ? 1 : a.razon < b.razon ? -1 : 1));
+      fs.forEach((f) => fila(ws, [mesesDe(f), f.razon, docTxt(f), itemDe(f), descDoc(f), r0(montoRango(f)), f.estadoPago], { numDesde: 6 }));
+      fila(ws, ['TOTAL', fs.length + ' documentos', '', '', '', r0(fs.reduce((t, f) => t + montoRango(f), 0)), ''], { numDesde: 6, estilo: 'gran' });
+      ws.__r++;
+      nota(ws, 'Gastos que se facturan sin orden de compra: servicios básicos, combustible y peajes, contratistas, boletas de honorarios y otros servicios. Neto sin IVA (boletas por su monto líquido), en el mes que corresponde al gasto.', 7);
+      ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: 7 } };
+    }
+
+    // ── 5. OC sin factura ──
+    {
+      const ws = nueva('OC sin factura', 'Órdenes de compra con saldo aún sin factura', [13, 10, 38, 48, 16, 16, 16]);
+      encabezado(ws, ['Mes de emisión', 'Nº OC', 'Proveedor', 'Descripción', 'Neto OC', 'Facturado', 'Saldo sin factura'], 5);
+      const os = Object.values(M.ocs).filter((o) => !o.nula && o.mes >= desde && o.mes <= hasta && o.saldo > M.cfg.tolerancia).sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : Number(a.num) - Number(b.num)));
+      os.forEach((o) => fila(ws, [mesLabel(o.mes), o.num, o.proveedor, descOC(o), r0(o.netoOC), r0(o.asignado), r0(o.saldo)], { numDesde: 5 }));
+      fila(ws, ['TOTAL', os.length + ' OC', '', '', r0(os.reduce((t, o) => t + o.netoOC, 0)), r0(os.reduce((t, o) => t + o.asignado, 0)), r0(os.reduce((t, o) => t + o.saldo, 0))], { numDesde: 5, estilo: 'gran' });
+      ws.__r++;
+      nota(ws, 'Compromisos de compra ya autorizados cuya factura aún no se recibe. Se convertirán en gasto cuando llegue la factura; no forman parte del gasto del período.', 7);
+    }
+    return wb;
+  }
+
+  const api = { construirInforme, construirInformeGerencia, fmtRut };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Informe = api;
 })(typeof self !== 'undefined' ? self : this);

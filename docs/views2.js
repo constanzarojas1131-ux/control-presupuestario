@@ -548,7 +548,10 @@ V.informe = () => {
       h('h3', null, 'Revisión antes de generar'), h('ul', { class: 'pend' }, checks.map(([t, n]) => h('li', { class: n ? 'on' : 'okk' }, h('span', null, t), h('b', null, n ? fmt(n) : 'OK')))),
       h('p', { class: 'mute' }, 'Los pendientes no impiden generar: quedan visibles en el informe (no se ocultan diferencias ni se fuerzan cuadraturas).'),
       h('h3', null, 'Hojas del informe'), h('p', null, hojas.join(' · ')),
-      h('button', { class: 'primary big', disabled: !S.imports.length, onclick: (e) => generarInforme(st, e.currentTarget) }, 'Generar y descargar Excel')));
+      h('div', { class: 'row' },
+        h('button', { class: 'primary big', disabled: !S.imports.length, onclick: (e) => generarInforme(Object.assign({}, st, { gerencia: true }), e.currentTarget) }, 'Informe para gerencia y directorio'),
+        h('button', { class: 'big', disabled: !S.imports.length, onclick: (e) => generarInforme(st, e.currentTarget) }, 'Informe completo (respaldo técnico)')),
+      h('p', { class: 'mute' }, 'Gerencia y directorio: Resumen (con explicación de cada fila), Flujo presupuestario, Compras con OC, Compras sin OC y OC sin factura. El completo trae además libros de compras, OC con productos, pagos, equivalencias e historial.')));
 };
 async function generarInforme(st, btn) {
   if (!S.downloads) return toast('Las descargas no están disponibles en esta vista (abra la página en claude.ai).', 'bad');
@@ -556,8 +559,9 @@ async function generarInforme(st, btn) {
   try {
     let log = [];
     if (st.hist) { await resolverNombres(S.log.map((e) => e.u)); log = S.log.map((e) => Object.assign({}, e, { u: S.nombres[e.u] || '' })); }
-    const wb = Informe.construirInforme(ExcelJS, S.M, { anio: st.anio, desde: st.desde, hasta: st.hasta, log });
+    const wb = st.gerencia ? Informe.construirInformeGerencia(ExcelJS, S.M, { desde: st.desde, hasta: st.hasta }) : Informe.construirInforme(ExcelJS, S.M, { anio: st.anio, desde: st.desde, hasta: st.hasta, log });
     const buf = await wb.xlsx.writeBuffer();
+    if (st.gerencia) { await S.downloads.save({ filename: `Informe control presupuestario ${Core.mesLabel(st.desde)}${st.hasta !== st.desde ? ' a ' + Core.mesLabel(st.hasta) : ''}.xlsx`, data: new Blob([buf]) }); await registrar({ mod: 'Informe', acc: 'Genera informe gerencia', clave: `${st.desde} a ${st.hasta}` }); toast('Informe generado.', 'ok'); btn.disabled = false; btn.textContent = txt; return; }
     await S.downloads.save({ filename: `informe oc ${st.anio} (${Core.mesNombre(st.desde).toLowerCase()}-${Core.mesNombre(st.hasta).toLowerCase()}) generado ${hoyISO()}.xlsx`, data: new Blob([buf]) });
     await registrar({ mod: 'Informe', acc: 'Genera informe', clave: `${st.desde} a ${st.hasta}` });
     toast('Informe generado.', 'ok');
