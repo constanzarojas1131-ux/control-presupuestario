@@ -683,48 +683,57 @@
       ws.__r++;
       nota(ws, 'Compromisos de compra ya autorizados cuya factura aún no se recibe. Se convertirán en gasto cuando llegue la factura; no forman parte del gasto del período.', 7);
     }
-    // ── 6. Anexo: Detalle por cuenta del presupuesto ──
+    // ── 6. Anexo: detalle por cuenta del presupuesto (tabla plana, con filtros) ──
     {
-      const ws = nueva('Anexo – Detalle por cuenta', 'Anexo: detalle por cuenta del presupuesto', [13, 34, 24, 11, 10, 42, 15, 18]);
-      encabezado(ws, ['Mes', 'Proveedor', 'Documento', 'Fecha', 'Nº OC', 'Descripción', 'Neto', 'Estado de pago'], 7);
-      const grupos = {};
-      const grupo = (tipo, item, cuenta) => {
-        let tg = cuenta === 'SIN CLASIFICAR' ? 'Otros' : /^(Fijo|Variable)$/.test(tipo || (M.planPorCuenta[cuenta] || {}).tipo || '') ? (tipo || M.planPorCuenta[cuenta].tipo) : 'Otros';
-        const it = cuenta === 'SIN CLASIFICAR' ? 'Gastos en proceso de clasificación' : item || (M.planPorCuenta[cuenta] || {}).item || cuenta;
-        const k = tg + '|' + it + '|' + cuenta;
-        return grupos[k] || (grupos[k] = { tg, item: it, cuenta: cuenta === 'SIN CLASIFICAR' ? '' : cuenta, filas: [] });
-      };
+      const ws = nueva('Anexo – Detalle por cuenta', 'Anexo: detalle por cuenta del presupuesto', [12, 36, 13, 15, 34, 26, 11, 10, 40, 15, 18]);
+      const NCOL = 11;
       const fd = (iso) => (iso ? iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4) : '');
+      const filas = [];
+      const add = (tipo, item, cuenta, x) => {
+        const pl = M.planPorCuenta[cuenta] || {};
+        const tp = cuenta === 'SIN CLASIFICAR' ? '' : tipo || pl.tipo || '';
+        const tg = /^(Fijo|Variable)$/.test(tp) ? tp : 'Otros';
+        filas.push(Object.assign({ tg, item: cuenta === 'SIN CLASIFICAR' ? 'Gastos en proceso de clasificación' : item || pl.item || cuenta, cuenta: cuenta === 'SIN CLASIFICAR' ? '' : cuenta }, x));
+      };
       docsRango.forEach((f) => {
         const ps = Core.partesFactura(M, f);
         f.imputaciones.filter((x) => x.mes >= desde && x.mes <= hasta).forEach((imp) => {
           const k = f.netoDoc ? imp.monto / f.netoDoc : 0;
-          ps.forEach((p) => { const v = p.monto * k; if (Math.abs(v) < 0.5) return; grupo(p.tipo, p.item, p.cuenta).filas.push({ mes: imp.mes, vals: [mesLabel(imp.mes), f.razon, docTxt(f), fd(f.fDoc), f.assocs.map((a) => a.oc).join(', ') || '–', descDoc(f)], v, est: f.estadoPago }); });
+          ps.forEach((p) => { const v = p.monto * k; if (Math.abs(v) < 0.5) return; add(p.tipo, p.item, p.cuenta, { mes: imp.mes, prov: f.razon, doc: docTxt(f), fecha: fd(f.fDoc), oc: f.assocs.map((a) => a.oc).join(', ') || '–', desc: descDoc(f), v, est: f.estadoPago }); });
         });
       });
-      (M.manuales || []).filter((g) => g.mes >= desde && g.mes <= hasta && Math.abs(g.neto) > 0.5).forEach((g) => grupo(g.tipo, g.item, g.cuenta).filas.push({ mes: g.mes, vals: [mesLabel(g.mes), 'Ingreso manual', g.respaldo || 'Sin documento tributario', '', '–', g.desc || ''], v: g.neto, est: Math.abs(g.neto - (g.pagado || 0)) < 1 ? 'Pagada' : (g.pagado ? 'Parcialmente pagada' : 'Pendiente') }));
-      const ordenP = (g) => { const p = M.plan.find((x) => x.item === g.item && x.cuenta === g.cuenta) || M.planPorCuenta[g.cuenta]; return p ? p.orden : 99999; };
-      let gran = 0, nDocs = 0;
-      [['Fijo', 'COSTOS FIJOS'], ['Variable', 'COSTOS VARIABLES'], ['Otros', 'OTROS GASTOS EN PROCESO DE CLASIFICACIÓN']].forEach(([tg, lbl]) => {
-        const sel = Object.values(grupos).filter((g) => g.tg === tg && g.filas.length).sort((a, b) => ordenP(a) - ordenP(b) || (a.item < b.item ? -1 : 1));
-        if (!sel.length) return;
-        fila(ws, [lbl, '', '', '', '', '', null, ''], { estilo: 'sub' });
-        let tTipo = 0;
-        sel.forEach((g) => {
-          const r = fila(ws, [g.item + (g.cuenta ? '  ·  Cuenta ' + g.cuenta : ''), '', '', '', '', '', null, '']); r.getCell(1).font = { name: FONT, size: 10, bold: true, color: { argb: OSC } };
-          ws.mergeCells(r.number, 1, r.number, 6);
-          g.filas.sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : a.vals[1] < b.vals[1] ? -1 : 1)).forEach((x) => fila(ws, x.vals.concat([r0(x.v), x.est]), { numDesde: 7 }));
-          const t = g.filas.reduce((s, x) => s + x.v, 0); tTipo += t; nDocs += g.filas.length;
-          const rs = fila(ws, ['', 'Subtotal ' + g.item, '', '', '', g.filas.length + (g.filas.length === 1 ? ' documento' : ' documentos'), r0(t), ''], { numDesde: 7, estilo: 'total' }); ws.mergeCells(rs.number, 2, rs.number, 5);
-          ws.__r++;
-        });
-        fila(ws, ['', 'Total ' + lbl.toLowerCase(), '', '', '', '', r0(tTipo), ''], { numDesde: 7, estilo: 'total' });
-        ws.__r++; gran += tTipo;
-      });
-      if (!nDocs) vacio(ws, 'No hay documentos registrados en el período seleccionado.', 8);
-      else fila(ws, ['', 'TOTAL GENERAL', '', '', '', nDocs + ' registros', r0(gran), ''], { numDesde: 7, estilo: 'gran' });
+      (M.manuales || []).filter((g) => g.mes >= desde && g.mes <= hasta && Math.abs(g.neto) > 0.5).forEach((g) => add(g.tipo, g.item, g.cuenta, { mes: g.mes, prov: 'Ingreso manual', doc: g.respaldo || 'Sin documento tributario', fecha: '', oc: '–', desc: g.desc || '', v: g.neto, est: Math.abs(g.neto - (g.pagado || 0)) < 1 ? 'Pagada' : g.pagado ? 'Parcialmente pagada' : 'Pendiente' }));
+      const ordTipo = { Fijo: 0, Variable: 1, Otros: 2 };
+      const ordenP = (x) => { const p = M.plan.find((q) => q.item === x.item && q.cuenta === x.cuenta) || M.planPorCuenta[x.cuenta]; return p ? p.orden : 99999; };
+      filas.sort((a, b) => ordTipo[a.tg] - ordTipo[b.tg] || ordenP(a) - ordenP(b) || (a.item < b.item ? -1 : a.item > b.item ? 1 : 0) || (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0) || (a.prov < b.prov ? -1 : 1));
+      const total = filas.reduce((t, x) => t + x.v, 0);
+      // cómo usar + total según filtro
+      nota(ws, 'Use las flechas de los encabezados para filtrar, por ejemplo por Mes, Tipo de costo o Ítem presupuestario. El "Total según filtro" se recalcula con lo que esté visible.', NCOL);
       ws.__r++;
-      nota(ws, 'Anexo de respaldo del Flujo presupuestario: cada ítem del presupuesto con los documentos que lo componen. Neto sin IVA (boletas por su monto líquido; notas de crédito en negativo), en el mes que corresponde al gasto. El total general es igual al del Flujo presupuestario. Un documento repartido entre meses aparece una vez por mes.', 8);
+      const rTot = ws.__r;
+      encabezado(ws, ['Tipo de costo', 'Ítem presupuestario', 'Cuenta', 'Mes', 'Proveedor', 'Documento', 'Fecha', 'Nº OC', 'Descripción', 'Neto', 'Estado de pago'], 10);
+      const rHdr = rTot;
+      ws.getCell(rHdr, 11).alignment = { horizontal: 'left', vertical: 'middle', indent: 1, wrapText: true };
+      const ini = ws.__r;
+      let banda = false, prevItem = null;
+      filas.forEach((x) => {
+        if (x.item + '|' + x.cuenta !== prevItem) { banda = !banda; prevItem = x.item + '|' + x.cuenta; }
+        const r = fila(ws, [x.tg === 'Otros' ? 'Otros' : x.tg, x.item, x.cuenta, mesLabel(x.mes), x.prov, x.doc, x.fecha, x.oc, x.desc, r0(x.v), x.est], { numDesde: 10 });
+        r.getCell(11).alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+        if (banda) for (let c = 1; c <= NCOL; c++) r.getCell(c).fill = fill('FFF7F9FC');
+      });
+      const fin = ws.__r - 1;
+      if (!filas.length) vacio(ws, 'No hay documentos registrados en el período seleccionado.', NCOL);
+      else {
+        const rt = fila(ws, ['', 'TOTAL SEGÚN FILTRO', '', '', '', '', '', '', filas.length + ' registros en total', { formula: `SUBTOTAL(9,J${ini}:J${fin})`, result: r0(total) }, ''], { numDesde: 10, estilo: 'gran' });
+        rt.getCell(10).numFmt = NUM;
+        ws.__r++;
+        fila(ws, ['', 'Total general del período (sin filtro)', '', '', '', '', '', '', 'Igual al TOTAL GENERAL del Flujo presupuestario', r0(total), ''], { numDesde: 10, estilo: 'total' });
+        ws.autoFilter = { from: { row: rHdr, column: 1 }, to: { row: fin, column: NCOL } };
+      }
+      ws.__r++;
+      nota(ws, 'Anexo de respaldo del Flujo presupuestario: cada documento con el ítem del presupuesto al que corresponde. Neto sin IVA (boletas por su monto líquido; notas de crédito en negativo), en el mes que corresponde al gasto. Un documento repartido entre meses aparece una vez por mes.', NCOL);
+      ws.pageSetup.printTitlesRow = rHdr + ':' + rHdr;
     }
 
     return wb;
