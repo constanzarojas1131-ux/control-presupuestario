@@ -631,6 +631,50 @@
       nota(ws, 'Incluye facturas (con y sin orden de compra), boletas de honorarios y de terceros por su monto líquido y gastos ingresados manualmente, en el ítem y el mes que les corresponden.', N);
     }
 
+    // ── 2a. Detalle por cuenta del presupuesto ──
+    {
+      const ws = nueva('Detalle por cuenta', 'Detalle por cuenta del presupuesto', [13, 34, 24, 11, 10, 42, 15, 18]);
+      encabezado(ws, ['Mes', 'Proveedor', 'Documento', 'Fecha', 'Nº OC', 'Descripción', 'Neto', 'Estado de pago'], 7);
+      const grupos = {};
+      const grupo = (tipo, item, cuenta) => {
+        let tg = cuenta === 'SIN CLASIFICAR' ? 'Otros' : /^(Fijo|Variable)$/.test(tipo || (M.planPorCuenta[cuenta] || {}).tipo || '') ? (tipo || M.planPorCuenta[cuenta].tipo) : 'Otros';
+        const it = cuenta === 'SIN CLASIFICAR' ? 'Gastos en proceso de clasificación' : item || (M.planPorCuenta[cuenta] || {}).item || cuenta;
+        const k = tg + '|' + it + '|' + cuenta;
+        return grupos[k] || (grupos[k] = { tg, item: it, cuenta: cuenta === 'SIN CLASIFICAR' ? '' : cuenta, filas: [] });
+      };
+      const fd = (iso) => (iso ? iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4) : '');
+      docsRango.forEach((f) => {
+        const ps = Core.partesFactura(M, f);
+        f.imputaciones.filter((x) => x.mes >= desde && x.mes <= hasta).forEach((imp) => {
+          const k = f.netoDoc ? imp.monto / f.netoDoc : 0;
+          ps.forEach((p) => { const v = p.monto * k; if (Math.abs(v) < 0.5) return; grupo(p.tipo, p.item, p.cuenta).filas.push({ mes: imp.mes, vals: [mesLabel(imp.mes), f.razon, docTxt(f), fd(f.fDoc), f.assocs.map((a) => a.oc).join(', ') || '–', descDoc(f)], v, est: f.estadoPago }); });
+        });
+      });
+      (M.manuales || []).filter((g) => g.mes >= desde && g.mes <= hasta && Math.abs(g.neto) > 0.5).forEach((g) => grupo(g.tipo, g.item, g.cuenta).filas.push({ mes: g.mes, vals: [mesLabel(g.mes), 'Ingreso manual', g.respaldo || 'Sin documento tributario', '', '–', g.desc || ''], v: g.neto, est: Math.abs(g.neto - (g.pagado || 0)) < 1 ? 'Pagada' : (g.pagado ? 'Parcialmente pagada' : 'Pendiente') }));
+      const ordenP = (g) => { const p = M.plan.find((x) => x.item === g.item && x.cuenta === g.cuenta) || M.planPorCuenta[g.cuenta]; return p ? p.orden : 99999; };
+      let gran = 0, nDocs = 0;
+      [['Fijo', 'COSTOS FIJOS'], ['Variable', 'COSTOS VARIABLES'], ['Otros', 'OTROS GASTOS EN PROCESO DE CLASIFICACIÓN']].forEach(([tg, lbl]) => {
+        const sel = Object.values(grupos).filter((g) => g.tg === tg && g.filas.length).sort((a, b) => ordenP(a) - ordenP(b) || (a.item < b.item ? -1 : 1));
+        if (!sel.length) return;
+        fila(ws, [lbl, '', '', '', '', '', null, ''], { estilo: 'sub' });
+        let tTipo = 0;
+        sel.forEach((g) => {
+          const r = fila(ws, [g.item + (g.cuenta ? '  ·  Cuenta ' + g.cuenta : ''), '', '', '', '', '', null, '']); r.getCell(1).font = { name: FONT, size: 10, bold: true, color: { argb: OSC } };
+          ws.mergeCells(r.number, 1, r.number, 6);
+          g.filas.sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : a.vals[1] < b.vals[1] ? -1 : 1)).forEach((x) => fila(ws, x.vals.concat([r0(x.v), x.est]), { numDesde: 7 }));
+          const t = g.filas.reduce((s, x) => s + x.v, 0); tTipo += t; nDocs += g.filas.length;
+          const rs = fila(ws, ['', 'Subtotal ' + g.item, '', '', '', g.filas.length + (g.filas.length === 1 ? ' documento' : ' documentos'), r0(t), ''], { numDesde: 7, estilo: 'total' }); ws.mergeCells(rs.number, 2, rs.number, 5);
+          ws.__r++;
+        });
+        fila(ws, ['', 'Total ' + lbl.toLowerCase(), '', '', '', '', r0(tTipo), ''], { numDesde: 7, estilo: 'total' });
+        ws.__r++; gran += tTipo;
+      });
+      if (!nDocs) vacio(ws, 'No hay documentos registrados en el período seleccionado.', 8);
+      else fila(ws, ['', 'TOTAL GENERAL', '', '', '', nDocs + ' registros', r0(gran), ''], { numDesde: 7, estilo: 'gran' });
+      ws.__r++;
+      nota(ws, 'Cada ítem del presupuesto con los documentos que lo componen. Neto sin IVA (boletas por su monto líquido; notas de crédito en negativo), en el mes que corresponde al gasto. El total general es igual al del Flujo presupuestario. Un documento repartido entre meses aparece una vez por mes.', 8);
+    }
+
     // ── 2b. Gastos en proceso de clasificación ──
     {
       const ws = nueva('En clasificación', 'Gastos en proceso de clasificación', [13, 36, 24, 12, 48, 15, 20]);
